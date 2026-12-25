@@ -1,11 +1,12 @@
+import { differential, type Variant } from "../strategies/differential.js";
 import { writeJson } from "../core/artifacts.js";
-import { softBaseline } from "../core/baseline.js";
-import { request } from "../core/http.js";
-import { judge } from "../core/verdict.js";
 
 /** HTTP verb/ACL matrix: cross GET/POST/PUT/DELETE/PATCH/OPTIONS against
  *  protected endpoints to find verb-level ACL gaps (GET blocked but PUT
- *  open, method-override tunnels, 405 vs 403 semantic drift). */
+ *  open, method-override tunnels, 405 vs 403 semantic drift). This file
+ *  declares the verbs; the baseline (the denied GET + the origin's soft-404
+ *  shape), the variant loop, admissibility (core/verdict) and case records
+ *  come from strategies/differential. */
 
 export interface VerbMatrixInput {
   readonly urls: string[];
@@ -35,36 +36,42 @@ const MUTATING_VERBS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
 const GATED = new Set([401, 403]);
 
 export const probeVerbMatrix = async (input: VerbMatrixInput): Promise<VerbMatrixResult> => {
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
-
   const urls = input.urls.slice(0, input.maxUrls ?? 15);
   const matrix: VerbMatrixResult["matrix"] = [];
   const verbGaps: VerbMatrixResult["verbGaps"] = [];
 
   const verbs = input.allowDestructive ? VERBS : VERBS.filter((v) => !MUTATING_VERBS.has(v));
+  // GET is the baseline request; every other verb is a variant of it.
+  const variants: Variant[] = verbs.filter((v) => v !== "GET").map((verb) => ({
+    name: verb,
+    mutate: (spec) => ({ ...spec, method: verb, body: MUTATING_VERBS.has(verb) ? "{}" : undefined }),
+    describe: (spec) => `${verb} ${spec.url}`,
+  }));
+
   for (const url of urls) {
-    let getBaseline: { status: number; response: Awaited<ReturnType<typeof request>> } | undefined;
-    let soft: Awaited<ReturnType<typeof softBaseline>>;
-    for (const verb of verbs) {
-      const r = await request(url, { ...opts, method: verb, body: MUTATING_VERBS.has(verb) ? "{}" : undefined });
-      matrix.push({ url, verb, status: r.status, bytes: r.bytes });
-      if (verb === "GET") {
-        if (GATED.has(r.status)) {
-          getBaseline = { status: r.status, response: r };
-          // Soft-404 shape of this origin: a 2xx that is really the router's "not found" page is not a gap.
-          soft = await softBaseline(url, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: opts.identity });
-        }
-        continue;
-      }
-      if (!getBaseline) continue;
-      // OPTIONS 200 is a CORS-preflight property, not an ACL gap — excluded.
-      if (verb === "OPTIONS") continue;
-      // A gap needs CONTENT the GET was denied: login pages, soft-404 fallbacks, denied-ish
-      // 200s, SPA shells and WAF pages are decided in core/verdict, not here.
-      const j = judge({ denied: getBaseline.response, soft, unchanged: getBaseline.response }, { ...r, url }, { requestedPath: new URL(url).pathname });
-      if (j.kind === "hit") {
-        verbGaps.push({ url, verb, getBaseline: getBaseline.status, verbStatus: r.status, note: `${getBaseline.status} on GET but ${r.status} on ${verb} — verb-level ACL gap${j.confidence === "confirmed" ? "" : ` (${j.evidence})`}` });
-      }
+    const r = await differential(
+      { url, method: "GET", headers: input.headers, identity: { kind: "cookie", value: input.cookie } },
+      variants,
+      {
+        outputRoot: input.outputRoot,
+        artifactName: "verb_matrix.json",
+        proxy: input.proxy,
+        timeoutMs: input.timeoutMs ?? 8000,
+        // The denied GET is the unchanged reference; the origin's soft-404 page explains a 2xx that is not a gap.
+        baseline: { unchanged: true, soft: true },
+      },
+    );
+    const getBaseline = r.baseline;
+    matrix.push({ url, verb: "GET", status: getBaseline?.status ?? 0, bytes: getBaseline?.bytes ?? 0 });
+    if (!getBaseline || !GATED.has(getBaseline.status)) continue; // nothing was denied: no gap to find
+    for (const c of r.cases) {
+      matrix.push({ url, verb: c.variant, status: c.status, bytes: c.bytes });
+      // OPTIONS 200 is a CORS-preflight property, not an ACL gap — excluded (module rule).
+      if (c.variant === "OPTIONS") continue;
+      // A gap needs CONTENT the GET was denied: judge hit (login pages, soft-404 fallbacks,
+      // denied-ish 200s, SPA shells and WAF pages are misses).
+      if (c.verdict.kind !== "hit") continue;
+      verbGaps.push({ url, verb: c.variant, getBaseline: getBaseline.status, verbStatus: c.status, note: `${getBaseline.status} on GET but ${c.status} on ${c.variant} — verb-level ACL gap${c.verdict.confidence === "confirmed" ? "" : ` (${c.verdict.evidence})`}` });
     }
   }
 
