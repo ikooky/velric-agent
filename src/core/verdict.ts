@@ -130,12 +130,17 @@ export const judge = (b: Baseline, r: Response, o: JudgeOptions = {}): Verdict =
   // A 2xx whose body is a denial message is a gateway's "200 + JSON error" shape — content, not status, decides.
   // Only short bodies qualify: a long page that merely mentions "forbidden" somewhere is not a denial.
   if (DENIEDISH.test(head) && r.bytes < 4096) return { kind: "miss", reason: "deniedish-200", evidence: `200 with denial text (${r.bytes}B)` };
-  if (shellSuspect(r)) return { kind: "miss", reason: "shell-page", evidence: `200 shell page (${r.bytes}B)` };
 
   const norm = normalizeBody(r.body);
+  // Differential context first: identical to the UNCHANGED (2xx) baseline means "nothing changed" —
+  // decided before any shape rule, because when the baseline itself is a shell (SPA), every path
+  // answers the same shell and "same-as-baseline" is the truthful reason, not "shell-page".
   if (b.unchanged && b.unchanged.body && is2xx(b.unchanged.status)) {
     if (charSimilarity(norm, normalizeBody(b.unchanged.body)) >= 0.999) return { kind: "miss", reason: "same-as-baseline", evidence: `identical to unchanged baseline` };
   }
+  // Shell page is a non-evidence shape ONLY when it differs from the unchanged baseline — i.e. the
+  // command is probing other paths (discovery) and this path answered with the SPA skeleton.
+  if (shellSuspect(r)) return { kind: "miss", reason: "shell-page", evidence: `200 shell page (${r.bytes}B)` };
   if (b.denied && b.denied.body) {
     const simDenied = charSimilarity(norm, normalizeBody(b.denied.body));
     if (!is2xx(b.denied.status) && r.status === b.denied.status && simDenied >= 0.98) return { kind: "miss", reason: "same-as-baseline", evidence: `same as baseline (${r.status})` };
