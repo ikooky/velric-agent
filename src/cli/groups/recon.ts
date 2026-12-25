@@ -48,8 +48,9 @@ export const ReconHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   
   const ports = typeof flags.ports === "string" ? flags.ports.split(",").map((x) => Number(x.trim())).filter((n) => n > 0) : undefined;
   const { scanPorts } = await import("../../domain/portScan.js");
-  out(await scanPorts({ host, outputRoot: dir, ports, timeoutMs: num(flags.timeout), concurrency: num(flags.concurrency) }));
-  return 0;
+  const r = await scanPorts({ host, outputRoot: dir, ports, timeoutMs: num(flags.timeout), concurrency: num(flags.concurrency) });
+  out(r);
+  return r.open.length ? 0 : 1;
   } }),
   "dns-resolve": command({ usage: "dns-resolve <host> [...]", desc: "resolve A/AAAA/CNAME", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   if (positional.length === 0) { console.error("usage: velric-agent dns-resolve <host> [...]"); return 2; }
@@ -106,8 +107,9 @@ export const ReconHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const [base, dir] = positional as [string, string, ...string[]];
   
   const { probePaths } = await import("../../domain/pathProbe.js");
-  out(await probePaths({ baseUrl: base, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags) }));
-  return 0;
+  const r = await probePaths({ baseUrl: base, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags) });
+  out(r);
+  return r.found.length ? 0 : 1;
   } }),
   "dir-fuzz": command({ usage: "dir-fuzz <outdir> (--url URL [--wordlist-file F] | --preset sensitive|backups --base URL)", desc: "wordlist fuzzing", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const dir = positional[0];
@@ -121,16 +123,19 @@ export const ReconHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     }
     if (preset === "sensitive") {
       const { probePaths } = await import("../../domain/pathProbe.js");
-      out(await probePaths({ baseUrl: base, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) }));
+      const r = await probePaths({ baseUrl: base, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
+      out(r);
+      return r.found.length ? 0 : 1;
     } else {
       const { findBackups } = await import("../../domain/backupFind.js");
-      out(await findBackups({ baseUrl: base, outputRoot: dir, targets: jarr(flags, "targets"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout), maxCandidates: num(flags.max) }));
+      const r = await findBackups({ baseUrl: base, outputRoot: dir, targets: jarr(flags, "targets"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout), maxCandidates: num(flags.max) });
+      out(r);
+      return r.found.length ? 0 : 1;
     }
-    return 0;
   }
   if (!dir || !url) { console.error("usage: velric-agent dir-fuzz <outdir> (--url URL [--wordlist-file F] | --preset sensitive|backups --base URL)"); return 2; }
   const { dirFuzz } = await import("../../domain/dirFuzz.js");
-  out(await dirFuzz({
+  const r = await dirFuzz({
     url, outputRoot: dir,
     wordlistFile: typeof flags["wordlist-file"] === "string" ? flags["wordlist-file"] : undefined,
     words: jarr(flags, "words"),
@@ -146,28 +151,32 @@ export const ReconHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     timeoutMs: num(flags.timeout),
     maxWords: num(flags.max),
     delayMs: num(flags["delay-ms"]),
-  }));
-  return 0;
+  });
+  out(r);
+  return r.hits.length ? 0 : 1;
   } }),
   "nuclei-lite": command({ usage: "nuclei-lite <baseUrl> <outdir>", desc: "template matcher (panels/leaks)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [b, dir] = positional as [string, string, ...string[]];
   
   const { runNucleiLite } = await import("../../domain/nucleiLite.js");
-  out(await runNucleiLite({ baseUrl: b, outputRoot: dir, proxy: await resolveProxy(flags) }));
-  return 0;
+  const r = await runNucleiLite({ baseUrl: b, outputRoot: dir, proxy: await resolveProxy(flags) });
+  out(r);
+  return r.matched.length ? 0 : 1;
   } }),
   "admin-surface": command({ usage: "admin-surface <baseUrl> <outdir>", desc: "admin/panel surface map", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [baseUrl, dir] = positional as [string, string, ...string[]];
   
   const { probeAdminSurface } = await import("../../domain/adminSurface.js");
-  out(await probeAdminSurface({
+  const r = await probeAdminSurface({
     baseUrl, outputRoot: dir,
     cookie: typeof flags.cookie === "string" ? flags.cookie : undefined,
     headers: await jobj<Record<string, string>>(flags, "headers"),
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
-  }));
-  return 0;
+  });
+  out(r);
+  // found[] = verified product content; candidates[] are unverified (login wall etc.) and not a hit.
+  return r.found.length ? 0 : 1;
   } }),
   "info-leak": command({ usage: "info-leak <baseUrl> <outdir>", desc: "information disclosure (paths/stack/banners/secrets)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
@@ -175,7 +184,7 @@ export const ReconHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const { probeInfoLeak } = await import("../../domain/infoLeak.js");
   const r = await probeInfoLeak({ baseUrl: url, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ probed: r.probed, findings: r.findings.length, bySeverity: { high: r.findings.filter(f => f.severity === "high").length, medium: r.findings.filter(f => f.severity === "medium").length, low: r.findings.filter(f => f.severity === "low").length }, detail: r.findings.slice(0, 15), artifacts: r.artifacts });
-  return 0;
+  return r.findings.length ? 0 : 1;
   } }),
   "coverage": command({ usage: "coverage <baseUrl> <outdir>", desc: "interactive coverage enumeration", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [b, dir] = positional as [string, string, ...string[]];

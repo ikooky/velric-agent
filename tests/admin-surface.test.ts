@@ -43,23 +43,23 @@ describe("admin-surface", () => {
     expect(j.candidates.find((c) => c.url.endsWith("/nacos"))?.reason).toBe("product-content-unverified");
   });
 
-  it("hard-404 origin with nothing exposed → no findings, no candidates", async () => {
+  it("hard-404 origin with nothing exposed → no findings, no candidates, exit 1", async () => {
     const s2 = await mockServer({ "*": respond(404, "<html><body><h1>404 Not Found</h1><p>No resource matches the request.</p></body></html>") });
     const out = await tmpOut("as2-");
     const r = await runCommand("admin-surface", [s2.url, out], {});
     await rmOut(out); await s2.close();
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
     const j = r.json as { found: unknown[]; candidates: unknown[] };
     expect(j.found).toEqual([]);
     expect(j.candidates).toEqual([]);
   });
 
-  it("WAF in front → nothing found, nothing enumerated", async () => {
+  it("WAF in front → nothing found, nothing enumerated, exit 1", async () => {
     const s3 = await mockServer({ "*": (_h, res) => res.writeHead(403, { server: "cloudflare" }).end("<title>Attention Required! | Cloudflare</title>") });
     const out = await tmpOut("as3-");
     const r = await runCommand("admin-surface", [s3.url, out], {});
     await rmOut(out); await s3.close();
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
     expect((r.json as { found: unknown[]; candidates: unknown[] }).found).toEqual([]);
   });
 

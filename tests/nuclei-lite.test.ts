@@ -42,12 +42,12 @@ describe("nuclei-lite", () => {
     expect(j.matched.map((m) => m.id)).toEqual(["exposed-ds-dir"]);
   });
 
-  it("WAF in front answering 200 block pages that contain template words → no matches", async () => {
+  it("WAF in front answering 200 block pages that contain template words → no matches, exit 1", async () => {
     const s3 = await mockServer({ "*": (_h, res) => res.writeHead(200, { server: "cloudflare" }).end("<html><body><h1>Attention Required</h1><p>This request was blocked by the security rules. If you are a Jenkins administrator please log in to the Cloudflare dashboard to review. grafana kibana nacos swagger</p></body></html>") });
     const out = await tmpOut("nl3-");
     const r = await runCommand("nuclei-lite", [s3.url, out], {});
     await rmOut(out); await s3.close();
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
     expect((r.json as { matched: unknown[] }).matched).toEqual([]);
   });
 
