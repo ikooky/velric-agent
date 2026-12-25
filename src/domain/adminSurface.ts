@@ -1,7 +1,6 @@
 import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { randomUUID } from "node:crypto";
-import { discoveryOrigin, discoverySignature, stableDiscoverySignatures } from "./pathProbe.js";
+import { discoveryOrigin, discoverySignature, discoveryBaseline } from "./pathProbe.js";
 
 /** Framework admin-surface discovery: well-known unauthenticated management
  *  endpoints (Spring actuator, swagger/openapi, druid, nacos, eureka,
@@ -111,10 +110,9 @@ export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<Admin
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
   const base = discoveryOrigin(input.baseUrl);
 
-  // Soft-404 calibration: 3 random paths → the catch-all signature to EXCLUDE.
-  const baselines = [];
-  for (let i = 0; i < 3; i++) baselines.push(await request(new URL(`/zzqq-${randomUUID()}`, base).href, opts));
-  const softSigs = stableDiscoverySignatures(baselines);
+  // Soft-404 calibration: the random-path baseline (core/baseline softBaseline) to EXCLUDE.
+  const soft = await discoveryBaseline(base, input);
+  const softSigs = new Set(soft ? [discoverySignature(soft)] : []);
 
   const found: AdminSurfaceFound[] = [];
   const candidates: { url: string; reason: string }[] = [];

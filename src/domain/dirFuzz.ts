@@ -1,14 +1,17 @@
 import { type FetchResult, request } from "../core/http.js";
-import { discoveryOrigin, discoveryUrl, discoverySignature, stableDiscoverySignatures } from "./pathProbe.js";
+import { discoveryOrigin, discoveryUrl } from "./pathProbe.js";
+import { softBaseline } from "../core/baseline.js";
+import { judge, type Baseline } from "../core/verdict.js";
 import { readFile } from "node:fs/promises";
-import { ensureDir, writeArtifact } from "../core/artifacts.js";
+import { ensureDir, writeJson } from "../core/artifacts.js";
 
 /** Wordlist-driven content discovery: FUZZ keyword
  *  substitution in path/param positions, auto-calibration against soft-404s
- *  (random-probe baseline), optional recursion into discovered
- *  directories, extension mutation, and multi-dimensional filtering
- *  (status/size/words/lines). Deterministic, single-threaded by default
- *  (rps-limited via the global throttle), no LLM. */
+ *  (random-probe baseline via core/baseline softBaseline, taken THROUGH the
+ *  FUZZ template so a prefixed app calibrates against its own 404 page),
+ *  optional recursion into discovered directories, extension mutation, and
+ *  multi-dimensional filtering (status/size/words/lines). Deterministic,
+ *  single-threaded by default (rps-limited via the global throttle), no LLM. */
 
 export interface DirFuzzInput {
   /** URL template containing FUZZ, e.g. https://target/FUZZ or …/api/FUZZ.json */
@@ -24,7 +27,7 @@ export interface DirFuzzInput {
   readonly recursionDepth?: number;
   /** auto-calibration probes (default 2 random words). */
   readonly calibration?: number;
-  /** status codes to MATCH (default 200-399 + 401/403). */
+  /** status codes to MATCH (default 200-399). 401/403 are reported only when listed explicitly. */
   readonly matchStatus?: readonly number[];
   /** exact response sizes to FILTER OUT (learned via calibration when auto). */
   readonly filterSize?: readonly number[];
@@ -66,8 +69,14 @@ const DEFAULT_WORDS: readonly string[] = [
 const words_of = (body: string): number => (body.match(/[^\s]+/g) ?? []).length;
 const lines_of = (body: string): number => body.split("\n").length;
 
+/** A status-0 result: softBaseline skips these, so an unbuildable calibration URL
+ *  simply yields no calibration instead of a fabricated reference. */
+const FAILURE: FetchResult = { url: "", finalUrl: null, status: 0, ok: false, contentType: "", headers: {}, setCookies: [], body: "", bytes: 0, sha256: "", complete: false, truncated: false, storedBytes: 0, storedHash: "", receivedBytes: 0, error: "invalid calibration url" };
+
+/** Default match: 2xx/3xx only. 401/403 are denied — judge reports them as such;
+ *  listing them explicitly keeps the old behaviour for callers who want walls mapped. */
 const shouldMatch = (status: number, match: readonly number[]): boolean =>
-  match.length > 0 ? match.includes(status) : (status >= 200 && status < 400) || status === 401 || status === 403;
+  match.length > 0 ? match.includes(status) : status >= 200 && status < 400;
 
 export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
   await ensureDir(input.outputRoot);
@@ -92,18 +101,25 @@ export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
     : input.url.replace(/\/$/, "") + "/FUZZ";
   const mk = (word: string): string => base.replace(/FUZZ/g, encodeURIComponent(word));
 
-  // --- auto-calibration: random probes learn the soft-404 shape.
-  const calWords = Array.from({ length: input.calibration ?? 2 }, () => Math.random().toString(36).slice(2, 12));
-  const calResponses: FetchResult[] = [];
+  // --- auto-calibration: random probes learn the soft-404 shape THROUGH the
+  // template (a prefixed app's 404 page may differ from the origin root's).
   const origin = discoveryOrigin(base);
-  for (const w of calWords) {
-    const url = discoveryUrl(origin, mk(w));
-    if (url) calResponses.push(await request(url, opts));
-  }
-  const stable = stableDiscoverySignatures(calResponses);
-  const softStatus = stable.size === 1 ? calResponses[0]!.status : null;
-  const softSizes = [...new Set(calResponses.filter(r => stable.has(discoverySignature(r))).map(r => r.bytes))];
+  const calWords = Array.from({ length: input.calibration ?? 2 }, () => Math.random().toString(36).slice(2, 12));
+  const soft = await softBaseline(origin, {
+    probes: calWords.length,
+    proxy: opts.proxy, timeoutMs: opts.timeoutMs, identity: opts.identity,
+    // Calibrate THROUGH the template: softBaseline hands us `${origin}/<random>`;
+    // the last path segment is the random word, substituted into the FUZZ slot.
+    fetch: (u) => {
+      const w = new URL(u).pathname.split("/").filter(Boolean).at(-1) ?? "";
+      const url = discoveryUrl(origin, mk(w));
+      return url ? request(url, opts) : Promise.resolve({ ...FAILURE, url: u });
+    },
+  });
+  const softStatus = soft?.status ?? null;
+  const softSizes = soft ? [soft.bytes] : [];
   const filterSizes = new Set<number>(input.filterSize ?? []);
+  const baseline: Baseline = { soft };
 
   const maxDepth = input.recursion ? (input.recursionDepth ?? 1) : 0;
   const hits: FuzzHit[] = [];
@@ -119,9 +135,13 @@ export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
       probed++;
       if (input.delayMs && input.delayMs > 0) await new Promise((res) => setTimeout(res, input.delayMs));
       if (r.status === 0 || r.complete === false || r.truncated || r.error) continue;
+      // judge first: a login redirect / login page / WAF page / SPA shell / denied
+      // 403 is never a hit regardless of the status match-list. Calibrated soft-404
+      // is the same rule. Only a judged hit is subject to the caller's status filter.
+      const j = judge(baseline, { ...r, url }, { requestedPath: new URL(url).pathname });
+      if (j.kind === "miss") continue;
       if (!shouldMatch(r.status, input.matchStatus ?? [])) continue;
-      if (filterSizes.has(r.bytes)) continue; // soft-404 size (calibrated)
-      if (stable.has(discoverySignature(r))) continue;
+      if (filterSizes.has(r.bytes)) continue; // explicit --filter-size
       hits.push({
         url, status: r.status, size: r.bytes, words: words_of(r.body), lines: lines_of(r.body),
         contentType: r.contentType, depth,
@@ -141,7 +161,7 @@ export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
 
   await scanOne(base, 0);
 
-  const bodyStr = JSON.stringify({ probed, hits, calibration: { words: calWords, softStatus, softSizes } }, null, 2);
-  const art = await writeArtifact(input.outputRoot, "dir_fuzz.json", bodyStr);
-  return { probed, hits, calibration: { words: calWords, softStatus, softSizes }, artifacts: [art] };
+  const calibration = { words: calWords, softStatus, softSizes };
+  const art = await writeJson(input.outputRoot, "dir_fuzz.json", { probed, hits, calibration });
+  return { probed, hits, calibration, artifacts: [art] };
 };

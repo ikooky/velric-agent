@@ -1,11 +1,13 @@
 import { type FetchResult, request } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
-import { randomUUID } from "node:crypto";
+import { softBaseline } from "../core/baseline.js";
+import { judge, type Baseline } from "../core/verdict.js";
 
 /** Sensitive-path probing with soft-404 calibration: a random-path baseline is
- *  taken first; responses isomorphic to the baseline (same status + same body
- *  signature) are treated as the 404 page, not a finding. No calibration =
- *  all false positives; calibration is the whole point. */
+ *  taken first (core/baseline softBaseline — random probes must agree by status
+ *  and pairwise body similarity, so a nonce-bearing 404 page still calibrates);
+ *  every probe response is then judged against that baseline. No calibration =
+ *  judge still applies login/denial/WAF/shell rules; only soft-404 is skipped. */
 
 export interface PathProbeInput {
   readonly baseUrl: string;
@@ -65,28 +67,26 @@ export const discoveryUrl = (origin: string, path: string): string | null => {
   } catch { return null; }
 };
 
-/** Exact stable content plus transport/type/shape; similarity alone is not exclusion evidence. */
+/** Exact content plus transport/type/shape. Used for the `signature` output
+ *  field and for clustering probe HITS that share one body (catch-all routes
+ *  the baseline did not predict). It is not an exclusion oracle on its own —
+ *  exclusion is judge's soft-404 rule against the calibrated baseline. */
 export const discoverySignature = (r: FetchResult): string => JSON.stringify([
   r.status, r.contentType.split(";")[0]!.trim().toLowerCase(), r.sha256, r.bytes,
   r.body.trim() ? r.body.trim().split(/\s+/).length : 0, r.body.split("\n").length,
   r.headers.location ?? "",
 ]);
-export const stableDiscoverySignatures = (responses: readonly FetchResult[]): Set<string> => {
-  const counts = new Map<string, number>();
-  for (const r of responses) {
-    if (!r.status || r.complete === false || r.truncated || r.error) continue;
-    const sig = discoverySignature(r); counts.set(sig, (counts.get(sig) ?? 0) + 1);
-  }
-  return new Set([...counts].filter(([, n]) => n >= 2).map(([sig]) => sig));
-};
+
+/** Collect the soft-404 reference for an origin: core/baseline softBaseline over
+ *  random paths. undefined when the origin has no stable not-found shape. */
+export const discoveryBaseline = (origin: string, o: { readonly proxy?: string; readonly timeoutMs?: number; readonly cookie?: string } = {}): Promise<FetchResult | undefined> =>
+  softBaseline(origin, { probes: 3, proxy: o.proxy, timeoutMs: o.timeoutMs, identity: { kind: "cookie", value: o.cookie } as const });
 
 export const probePaths = async (input: PathProbeInput): Promise<PathProbeResult> => {
   const base = discoveryOrigin(input.baseUrl);
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, identity: { kind: "cookie", value: input.cookie } as const };
-  const baselines: FetchResult[] = [];
-  for (let i = 0; i < 3; i++) baselines.push(await request(new URL(`/zzqq-${randomUUID()}`, base).href, opts));
-  const stable = stableDiscoverySignatures(baselines);
-  const soft = baselines.find(r => stable.has(discoverySignature(r)));
+  const soft = await discoveryBaseline(base, input);
+  const baseline: Baseline = { soft };
   const paths = input.paths ?? SENSITIVE_PATHS;
   const found: PathProbeResult["found"] = [];
   let probed = 0, cursor = 0;
@@ -95,16 +95,16 @@ export const probePaths = async (input: PathProbeInput): Promise<PathProbeResult
       const p = paths[cursor++];
       const url = p === undefined ? null : discoveryUrl(base, p);
       if (!url) continue;
-      const r = await request(url, opts); probed++;
-      if (!r.status || r.status === 404 || r.status === 410 || r.complete === false || r.truncated || r.error) continue;
-      const signature = discoverySignature(r);
-      // Soft-404 exclusion applies to ANY status: catch-all 3xx-to-login and
-      // catch-all error pages produce the same signature for every probe —
-      // matching the random-baseline signature means "not found", regardless
-      // of status class.
-      if (stable.has(signature)) continue;
+      const r = await request(url, opts);
+      probed++;
+      if (r.status === 404 || r.status === 410) continue;
       const u = new URL(url);
-      found.push({ path: `${u.pathname}${u.search}`, status: r.status, bytes: r.bytes, contentType: r.contentType, signature });
+      // One judgment per probe: soft-404 (any status class — catch-all 3xx-to-login
+      // and catch-all error pages match the baseline shape too), login redirect,
+      // login page, WAF, denial, shell. A hard 404 is already handled above.
+      const j = judge(baseline, { ...r, url }, { requestedPath: u.pathname });
+      if (j.kind === "miss") continue;
+      found.push({ path: `${u.pathname}${u.search}`, status: r.status, bytes: r.bytes, contentType: r.contentType, signature: discoverySignature(r) });
     }
   };
   const concurrency = Number.isFinite(input.concurrency) ? Math.max(1, Math.min(32, Math.floor(input.concurrency!))) : 8;
