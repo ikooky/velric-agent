@@ -1,10 +1,15 @@
 import { writeJson } from "../core/artifacts.js";
-import { request, type FetchResult } from "../core/http.js";
+import { request } from "../core/http.js";
+import { softBaseline } from "../core/baseline.js";
+import { judge, type Baseline } from "../core/verdict.js";
 
 /** Minimal template-based matcher engine (pure JS):
  *  each template declares target paths + match conditions (status / word /
- *  regex on body or headers). Ships a curated built-in template set for
- *  exposed panels and default pages. No PoC execution — read-only GETs. */
+ *  regex on body or headers). Every response is judged by core/verdict BEFORE
+ *  the template is consulted — a WAF page, login wall, soft-404 or SPA shell is
+ *  never a hit regardless of which words it quotes. Ships a curated built-in
+ *  template set for exposed panels and default pages. No PoC execution —
+ *  read-only GETs. */
 
 export interface NucleiTemplate {
   readonly id: string;
@@ -129,12 +134,10 @@ export const runNucleiLite = async (input: NucleiLiteInput): Promise<NucleiLiteR
   const matched: NucleiLiteResult["matched"] = [];
   let scanned = 0;
 
-  // Catch-all calibration: a random-path baseline response that ALSO matches
-  // a template's word/regex means the match is the SPA shell / catch-all
-  // body, not the template's target — drop such matches (pathProbe-style
-  // soft-404 logic applied to template matching).
-  const calibPath = `/${Math.random().toString(36).slice(2, 10)}`;
-  const calib = await request(base + calibPath, opts);
+  // Soft-404 reference via core/baseline (random probes must agree). Used by
+  // judge as the calibrated "not found" shape — never as a template matcher.
+  const soft = await softBaseline(base, { probes: 2, proxy: opts.proxy, timeoutMs: opts.timeoutMs });
+  const baseline: Baseline = { soft };
 
   const jobs: { tpl: NucleiTemplate; path: string }[] = [];
   for (const tpl of templates) for (const p of tpl.paths) jobs.push({ tpl, path: p });
@@ -145,22 +148,16 @@ export const runNucleiLite = async (input: NucleiLiteInput): Promise<NucleiLiteR
       const job = jobs[cursor++]!;
       const r = await request(base + job.path, opts);
       scanned++;
+      // Pre-filter: a WAF block page, a login wall, a soft-404 or an SPA shell is
+      // never a template hit, no matter which words/regexes its body happens to
+      // contain (catch-all bodies quote product names all the time).
+      if (judge(baseline, { ...r, url: base + job.path }, { requestedPath: job.path }).kind === "miss") continue;
       const statusOk = job.tpl.match.status ? job.tpl.match.status.includes(r.status) : r.status === 200;
       if (!statusOk) continue;
       const wordsOk = job.tpl.match.word ? job.tpl.match.word.some((w) => r.body.includes(w)) !== (job.tpl.match.negative ?? false) : true;
       const regexOk = job.tpl.match.regex ? job.tpl.match.regex.some((re) => new RegExp(re, "i").test(r.body)) !== (job.tpl.match.negative ?? false) : true;
 
       if (statusOk && wordsOk && regexOk) {
-        // Same signature on the random baseline = catch-all false positive.
-        const calibStatusOk = job.tpl.match.status ? job.tpl.match.status.includes(calib.status) : calib.status === 200;
-        const calibWordsOk = job.tpl.match.word ? job.tpl.match.word.some((w) => calib.body.includes(w)) : false;
-        const calibRegexOk = job.tpl.match.regex ? job.tpl.match.regex.some((re) => new RegExp(re, "i").test(calib.body)) : false;
-        // Normalize away per-request tokens (hex ids, base64 nonces) before
-        // comparing — a catch-all SPA shell whose body differs ONLY by an
-        // embedded nonce must not bypass the calibration drop.
-        const norm = (t: string): string => t.replace(/\b[0-9a-f]{16,}\b/g, "N").replace(/\b[A-Za-z0-9+/=]{24,}\b/g, "B");
-        const calibSame = calibStatusOk && norm(calib.body.trim()) === norm(r.body.trim()) && (calibWordsOk || calibRegexOk);
-        if (calibSame) continue;
         const evidence = job.tpl.match.word?.find((w) => r.body.includes(w)) ?? job.tpl.match.regex?.find((re) => new RegExp(re, "i").test(r.body)) ?? `status ${r.status}`;
         matched.push({ id: job.tpl.id, severity: job.tpl.severity, name: job.tpl.name, url: r.url, evidence });
       }
