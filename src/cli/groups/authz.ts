@@ -143,15 +143,16 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     return 2;
   }
   const { probeHeaderBypass } = await import("../../domain/headerBypass.js");
-  out(await probeHeaderBypass({
+  const r = await probeHeaderBypass({
     urls, outputRoot: dir,
     cookie: typeof flags.cookie === "string" ? flags.cookie : undefined,
     headers: await jobj<Record<string, string>>(flags, "headers"),
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     maxUrls: num(flags.max),
-  }));
-  return 0;
+  });
+  out(r);
+  return r.bypasses.length ? 0 : 1;
   },
   "verb-matrix": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
