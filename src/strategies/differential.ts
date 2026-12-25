@@ -59,7 +59,7 @@ export interface DifferentialOptions {
    * generic non-evidence shape) unless `onAny` is set — some oracles (time-blind, error
    * signature) must see 5xx responses that judge calls "error".
    */
-  readonly oracle?: (ctx: { response: FetchResult; baseline: FetchResult | undefined; variant: Variant; request: RequestSpec }) => boolean | { hit: boolean; note?: string; data?: unknown };
+  readonly oracle?: (ctx: { response: FetchResult; baseline: FetchResult | undefined; variant: Variant; request: RequestSpec; verdict: Verdict }) => boolean | { hit: boolean; note?: string; data?: unknown };
   readonly oracleOnAny?: boolean;
   /** Called with every case in order; return extra fields to merge into the artifact. */
   readonly extra?: (cases: DifferentialCase[]) => Record<string, unknown>;
@@ -115,7 +115,7 @@ export const differential = async (spec: RequestSpec, variants: readonly Variant
     let data: unknown;
     const verdictOk = verdict.kind === "hit";
     if (o.oracle && (verdictOk || o.oracleOnAny)) {
-      const res = o.oracle({ response: r, baseline: base.unchanged, variant, request: v });
+      const res = o.oracle({ response: r, baseline: base.unchanged, variant, request: v, verdict });
       if (typeof res === "boolean") finding = res; else { finding = res.hit; note = res.note; data = res.data; }
     } else if (!o.oracle) {
       finding = verdictOk;
