@@ -46,11 +46,11 @@ describe("reset-abuse", () => {
     expect((r.json as { evidence: string }).evidence).toMatch(/full account takeover/);
   });
 
-  it("no answer accepted → no takeover, evidence says so", async () => {
+  it("no answer accepted → no takeover, evidence says so, exit 1 (ran, nothing found)", async () => {
     const out = await tmpOut("ra2-");
     const r = await runCommand("reset-abuse", [`${srv.url}/reset`, `${srv.url}/login`, out], { "answers-file": answersFile, email: "bob@example.test", "reset-template": "email={EMAIL}&answer={ANSWER}&new={NEWPASS}" });
     await rmOut(out);
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
     expect((r.json as { acceptedAnswers: string[] }).acceptedAnswers).toEqual([]);
     expect((r.json as { takeover: boolean }).takeover).toBe(false);
     expect((r.json as { evidence: string }).evidence).toBe("reset never accepted");

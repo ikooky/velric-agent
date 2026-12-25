@@ -11,7 +11,7 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const pairs = JSON.parse(await rf(pairsFile, "utf8")) as { user: string; pass: string }[];
   const r = await probeCredBrute({ url, bodyTemplate: String(flags["body-template"] ?? "{}"), pairs, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout), delayMs: num(flags["delay-ms"]) });
   out({ tried: r.tried, valid: r.valid.length, semantics: r.semantics, throttled: r.throttled, hits: r.valid.slice(0, 10), artifacts: r.artifacts });
-  return 0;
+  return r.valid.length ? 0 : 1;
   } }),
   "otp-brute": command({ usage: "otp-brute <url> <outdir> --body-template T", desc: "OTP/2FA rate-limit & lockout measurement (+2FA secret leak detection)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
@@ -19,7 +19,8 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const { probeOtpBrute } = await import("../../domain/otpBrute.js");
   const r = await probeOtpBrute({ url, bodyTemplate: String(flags["body-template"] ?? "{}"), samples: num(flags.samples), outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ secretLeak: r.secretLeak, sent: r.sent, rateLimited: r.rateLimited, lockout: r.lockoutSigns.length, bruteForceable: r.bruteForceable, estimateSeconds: r.estimateSeconds, artifacts: r.artifacts });
-  return 0;
+  // hit = OTP endpoint is brute-forceable OR a 2FA secret leaked in plaintext.
+  return r.bruteForceable || r.secretLeak.length > 0 ? 0 : 1;
   } }),
   "pass-policy": command({ usage: "pass-policy <url> <outdir> --body-template T", desc: "password policy surface (10-tier weak acceptance)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
@@ -27,7 +28,7 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const { probePassPolicy } = await import("../../domain/passPolicy.js");
   const r = await probePassPolicy({ url, bodyTemplate: String(flags["body-template"] ?? "{}"), outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, bearer: typeof flags.bearer === "string" ? flags.bearer : undefined, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ probed: r.probed, weakAccepted: r.weakAccepted.length, detail: r.weakAccepted.slice(0, 10), artifacts: r.artifacts });
-  return 0;
+  return r.weakAccepted.length ? 0 : 1;
   } }),
   "reset-abuse": command({ usage: "reset-abuse <resetUrl> <loginUrl> <outdir>", desc: "static security-answer takeover (spray → reset → login proof)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [resetUrl, loginUrl, dir] = positional as [string, string, string, ...string[]];
@@ -38,20 +39,23 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const answers = (await rf(answersFile, "utf8")).split("\n").map(x => x.trim()).filter(Boolean);
   const r = await probeResetAbuse({ resetUrl, loginUrl, email: String(flags.email ?? ""), answers, newPass: String(flags["new-pass"] ?? "VelricProbe99!"), resetTemplate: String(flags["reset-template"] ?? '{"email":"{EMAIL}","answer":"{ANSWER}","new":"{NEWPASS}","repeat":"{NEWPASS}"}'), loginTemplate: String(flags["login-template"] ?? '{"email":"{EMAIL}","password":"{PASS}"}'), outputRoot: dir, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ tried: r.tried, acceptedAnswers: r.acceptedAnswers, takeover: r.takeover, hashEcho: r.hashEcho, evidence: r.evidence, artifacts: r.artifacts });
-  return 0;
+  // hit = any dictionary answer accepted (takeover implies it); a reset that never accepts is a miss.
+  return r.takeover || r.acceptedAnswers.length > 0 ? 0 : 1;
   } }),
   "jwt-inspect": command({ usage: "jwt-inspect <outdir>", desc: "JWT decode + weak-secret crack (--wordlist a,b for a custom dictionary)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const dir = positional[0];
   if (!dir) { console.error("usage: velric-agent jwt-inspect <outdir>"); return 2; }
   const { inspectJwt } = await import("../../domain/jwt.js");
-  out(await inspectJwt({
+  const r = await inspectJwt({
     outputRoot: dir,
     secretsFile: typeof flags.secrets === "string" ? flags.secrets : undefined,
     jsDir: typeof flags.js === "string" ? flags.js : undefined,
     token: typeof flags.token === "string" ? flags.token : undefined,
     wordlist: jarr(flags, "wordlist"),
-  }));
-  return 0;
+  });
+  out(r);
+  // decode alone is not a finding: 0 only when a token carries alg=none or a cracked weak secret.
+  return r.analyses.some((a) => a.weakSecret !== null || a.algNone) ? 0 : 1;
   } }),
   "jwt-attack": command({ usage: "jwt-attack <token> <endpoint> <outdir>", desc: "JWT attack suite (alg confusion/weak key/kid, --public-key-file)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [token, endpoint, dir] = positional as [string, string, string, ...string[]];
@@ -77,7 +81,7 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   if (typeof flags["elevate-json"] === "string") { try { elevate = JSON.parse(flags["elevate-json"]) as Record<string, unknown>; } catch { console.error("bad --elevate-json"); return 2; } }
   const r = await probeJwksForge({ token, oracleUrl, jwksUrl: String(flags["jwks-url"] ?? "https://attacker-velric.example"), outputRoot: dir, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout), elevate, kid: typeof flags.kid === "string" ? flags.kid : undefined });
   out({ supported: r.supported, forged: r.forged, evidence: r.evidence, artifacts: r.artifacts });
-  return 0;
+  return r.forged ? 0 : 1;
   } }),
   "login-replay": command({ usage: "login-replay <url> <u> <p> <outdir>", desc: "login + cookie export", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [b, user, passArg, dir] = positional as [string, string, string, string, ...string[]];

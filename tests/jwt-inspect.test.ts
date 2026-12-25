@@ -99,12 +99,12 @@ describe("jwt-inspect", () => {
     expect(((hit.json as Result).analyses[0]?.weakSecret)).toBe("org-specific-2f6e");
   });
 
-  it("no tokens anywhere → tokens: 0, empty analyses, artifact still written, exit 0", async () => {
+  it("no tokens anywhere → tokens: 0, empty analyses, artifact still written, exit 1 (ran, nothing found)", async () => {
     const out = await tmp("jwt6-");
     const file = join(await tmp("jwt6-src-"), "secrets.txt");
     await writeFile(file, "nothing to see here, just a session cookie value abc123\n");
     const r = await runCommand("jwt-inspect", [out], { secrets: file });
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
     expect((r.json as Result).tokens).toBe(0);
     expect((r.json as Result).analyses).toEqual([]);
     const art = JSON.parse(await readFile(join(out, "jwt_analysis.json"), "utf8")) as Result;
