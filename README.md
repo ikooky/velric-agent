@@ -194,12 +194,13 @@ velric-agent help
 
 ## Skill 接入（agent 宿主）
 
-`skills/velric/` 是给 agent 宿主（Claude Code / Codex / 其它）的技能包：
+仓库根即 skill 根：`SKILL.md` 是入口（触发关键词 + ACTION REQUIRED + 命令矩阵 + 门禁与自检），`references/` 是方法论与已验证链。
 
-- `SKILL.md` — 触发关键词 + ACTION REQUIRED + 命令矩阵（Phase 0-4 → 收尾）+ 门禁与自检
+- `SKILL.md` — 入口
 - `references/workflow.md` — Phase 0-5 侦察方法论（阶段依赖与门禁）
+- `references/exploitation-chains.md` — 已验证的命令链（trigger → steps → 成功判据 → 阴性对照）
 
-把 `skills/velric/` 拷进宿主的技能目录即可；工具面全部是 `velric-agent <subcommand>` CLI 命令，无协议层依赖。
+把整个仓库放进宿主的技能目录即可；工具面全部是 `velric-agent <subcommand>` CLI 命令，无协议层依赖。
 
 ## 免责声明
 
