@@ -57,12 +57,19 @@ export interface DifferentialOptions {
   /**
    * Module-specific oracle. Runs only on ADMISSIBLE responses (judge did not name a
    * generic non-evidence shape) unless `onAny` is set — some oracles (time-blind, error
-   * signature) must see 5xx responses that judge calls "error".
+   * signature) must see 5xx responses that judge calls "error". May be async: an oracle
+   * that runs the module's own confirmation reads awaits them here.
    */
-  readonly oracle?: (ctx: { response: FetchResult; baseline: FetchResult | undefined; variant: Variant; request: RequestSpec; verdict: Verdict }) => boolean | { hit: boolean; note?: string; data?: unknown };
+  readonly oracle?: (ctx: { response: FetchResult; baseline: FetchResult | undefined; variant: Variant; request: RequestSpec; verdict: Verdict }) => boolean | { hit: boolean; note?: string; data?: unknown } | Promise<boolean | { hit: boolean; note?: string; data?: unknown }>;
   readonly oracleOnAny?: boolean;
   /** Called with every case in order; return extra fields to merge into the artifact. */
   readonly extra?: (cases: DifferentialCase[]) => Record<string, unknown>;
+  /** Asked before every variant send; false stops the sweep (a command that counts its own
+   *  confirmation reads against one request budget ends here — unsent variants get no case). */
+  readonly maySend?: () => boolean;
+  /** Awaited after the variant request is built and BEFORE it is sent — a command that reads
+   *  resource state around a write captures its "before" reference here. */
+  readonly beforeSend?: (request: RequestSpec, variant: Variant) => Promise<void> | void;
 }
 
 export interface DifferentialResult {
@@ -107,7 +114,9 @@ export const differential = async (spec: RequestSpec, variants: readonly Variant
   const base = await collectBaseline(spec, o);
   const cases: DifferentialCase[] = [];
   for (const variant of variants) {
+    if (o.maySend && !o.maySend()) break; // budget exhausted: unsent variants get no case
     const v = variant.mutate(spec);
+    if (o.beforeSend) await o.beforeSend(v, variant);
     const r = await send(v, o);
     const verdict = admissible(base, r, v, o);
     let finding = false;
@@ -115,7 +124,7 @@ export const differential = async (spec: RequestSpec, variants: readonly Variant
     let data: unknown;
     const verdictOk = verdict.kind === "hit";
     if (o.oracle && (verdictOk || o.oracleOnAny)) {
-      const res = o.oracle({ response: r, baseline: base.unchanged, variant, request: v, verdict });
+      const res = await o.oracle({ response: r, baseline: base.unchanged, variant, request: v, verdict });
       if (typeof res === "boolean") finding = res; else { finding = res.hit; note = res.note; data = res.data; }
     } else if (!o.oracle) {
       finding = verdictOk;
