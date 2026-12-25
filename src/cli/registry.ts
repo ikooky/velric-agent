@@ -94,7 +94,7 @@ const DOCS: Record<string, CmdDoc> = {
   "merge-params": { usage: "merge-params <samples.json> <outdir>", desc: "param matrix merge" },
   "ws-schema": { usage: "ws-schema <runtime_api.json> <outdir>", desc: "WS message field schemas" },
   "proto-decode": { usage: "proto-decode <hex|base64> <outdir>", desc: "protobuf heuristic decode" },
-  "hls-chain": { usage: "hls-chain <gateway-{PATH}> <path> <outdir> --key-url U", desc: "HLS capability chain: playlist + AES key + segment decrypt to TS" },
+  "hls-chain": { usage: "hls-chain <gateway-{PATH}|url> <playlistPath|url> <outdir> [--key-url U] [--token T] [--max-segments 2 | --all] [--no-probe-arbitrary]", desc: "HLS capability chain: playlist + key rotation + fMP4 init + segment decrypt (TS sync / fMP4 box verified); --all resumable full download + concat list" },
   "ws-origin-check": { usage: "ws-origin-check <wsUrl> <outdir>", desc: "WS cross-origin check (CSWSH)" },
   // reverse
   "vm-analyze": { usage: "vm-analyze <jsDir> <outdir>", desc: "JS VM interpreter static reverse (opcode table, dispatch, state slots)" },

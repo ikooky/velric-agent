@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { Ctx } from "../shared.js";
 import { mergeParamSamples } from "../../application/paramMerge.js";
 import { buildPermissionTree } from "../../application/permTreeService.js";
@@ -118,14 +119,14 @@ export const RuntimeHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   },
 
   "hls-chain": async (ctx) => {
-    const { positional, flags, out, resolveProxy } = ctx;
+    const { positional, flags, out, num, resolveProxy } = ctx;
   const [gateway, path, dir] = positional;
-  if (!gateway || !path || !dir) { console.error("usage: hls-chain <gatewayTemplate-{PATH}|url> <playlistPath|url> <outdir> --key-url U/{PATH} [--token T] [--max-segments 2]"); return 2; }
+  if (!gateway || !path || !dir) { console.error("usage: hls-chain <gatewayTemplate-{PATH}|url> <playlistPath|url> <outdir> [--key-url U/{PATH}] [--token T] [--max-segments 2 | --all] [--no-probe-arbitrary]"); return 2; }
   const { extractHlsChain } = await import("../../domain/hlsChain.js");
   const gatewayT = gateway.includes("{PATH}") ? gateway : path.startsWith("http") ? "none" : gateway;
-  const r = await extractHlsChain({ gatewayTemplate: gatewayT, playlistPathOrUrl: path, keyUrl: String(flags["key-url"] ?? path), outputRoot: dir, token: typeof flags.token === "string" ? flags.token : undefined, headers: typeof flags.headers === "string" ? JSON.parse(flags.headers) : undefined, proxy: await resolveProxy(flags), maxSegments: Number(flags["max-segments"]) || 2, probeArbitrary: flags["no-probe-arbitrary"] !== true });
-  out({ playlistStatus: r.playlistStatus, segments: r.segments, durationSec: r.durationSec, encryption: r.encryption, keyBytes: r.keyBytes, keyStatus: r.keyStatus, decrypted: r.decrypted, arbitraryPathSigned: r.arbitraryPathSigned, segmentUrlSigned: r.segmentUrlSigned, artifacts: r.artifacts });
-  // 0 = at least one segment decrypted to a valid TS; 1 = ran, nothing decrypted.
+  const r = await extractHlsChain({ gatewayTemplate: gatewayT, playlistPathOrUrl: path, keyUrl: String(flags["key-url"] ?? path), outputRoot: dir, token: typeof flags.token === "string" ? flags.token : undefined, headers: undefined, proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout), maxSegments: num(flags["max-segments"]), all: flags.all === true, probeArbitrary: flags["no-probe-arbitrary"] !== true });
+  out({ playlistStatus: r.playlistStatus, container: r.container, segments: r.segments, durationSec: r.durationSec, encryption: r.encryption, keys: r.keys, keyCount: r.keyCount, keyBytes: r.keyBytes, keyStatus: r.keyStatus, init: r.init, decrypted: r.decrypted, arbitraryPathSigned: r.arbitraryPathSigned, segmentUrlSigned: r.segmentUrlSigned, concat: join(dir, "concat.txt"), artifacts: r.artifacts });
+  // 0 = at least one segment decrypted and verified (TS sync / fMP4 box); 1 = ran, nothing verified.
   return r.decrypted.some((d) => d.syncOk) ? 0 : 1;
   },
 };
