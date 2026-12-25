@@ -131,7 +131,7 @@ const DOCS: Record<string, CmdDoc> = {
   "reset-abuse": { usage: "reset-abuse <resetUrl> <loginUrl> <outdir>", desc: "static security-answer takeover (spray → reset → login proof)" },
   "admin-creds": { usage: "admin-creds <baseUrl> <outdir> [--panels ids]", desc: "vendor default-credential takeover on admin panels (10 panels, marker-verified)" },
   "oauth-bypass": { usage: "oauth-bypass <authzUrl-{REDIRECT}> <legitRedirect> <outdir>", desc: "OAuth redirect_uri matrix + PKCE downgrade (takeover)" },
-  "jwt-inspect": { usage: "jwt-inspect <outdir>", desc: "JWT decode + weak-secret crack" },
+  "jwt-inspect": { usage: "jwt-inspect <outdir>", desc: "JWT decode + weak-secret crack (--wordlist a,b for a custom dictionary)" },
   "jwt-attack": { usage: "jwt-attack <token> <endpoint> <outdir>", desc: "JWT attack suite (alg confusion/weak key/kid, --public-key-file)" },
   "jwks-forge": { usage: "jwks-forge <token> <oracleUrl> <outdir> --jwks-url U", desc: "JWT jku/x5u header forgery (attacker JWKS + claim elevation)" },
   "login-replay": { usage: "login-replay <url> <u> <p> <outdir>", desc: "login + cookie export" },

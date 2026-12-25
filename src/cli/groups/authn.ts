@@ -48,7 +48,7 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const dir = positional[0];
   if (!dir) {
-    console.error("usage: jwt-inspect <outdir> [--secrets FILE] [--js DIR] [--token STR]");
+    console.error("usage: jwt-inspect <outdir> [--secrets FILE] [--js DIR] [--token STR] [--wordlist a,b]");
     return 2;
   }
   const { inspectJwt } = await import("../../domain/jwt.js");
@@ -57,6 +57,7 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     secretsFile: typeof flags.secrets === "string" ? flags.secrets : undefined,
     jsDir: typeof flags.js === "string" ? flags.js : undefined,
     token: typeof flags.token === "string" ? flags.token : undefined,
+    wordlist: jarr(flags, "wordlist"),
   }));
   return 0;
   },
