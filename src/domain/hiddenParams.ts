@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { type FetchOptions, type FetchResult, request } from "../core/http.js";
-import { writeArtifact } from "../core/artifacts.js";
+import { writeJson } from "../core/artifacts.js";
 import { normalizeHeaders, type RoleOverride } from "../core/credentials.js";
+import { judge, type Verdict } from "../core/verdict.js";
 import { prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
 import { completeResponse, responseFingerprint, successfulResponse, stableResponses } from "./parameterVerification.js";
 
@@ -55,7 +56,7 @@ export const mineHiddenParams=async(input:HiddenParamInput):Promise<HiddenParamR
   let requests=0,probed=0;
   const finish=async(note?:string):Promise<HiddenParamResult>=>{
     const value={probed,requests,found,unknown,...(note?{note}:{})};
-    const art=await writeArtifact(input.outputRoot,"hidden_params.json",JSON.stringify(value,null,2));return {...value,artifacts:[art]};
+    const art=await writeJson(input.outputRoot,"hidden_params.json",value);return {...value,artifacts:[art]};
   };
   if(!["GET","HEAD","OPTIONS"].includes(method)&&input.apply!==true)return finish("dry-run: non-read-only method requires apply=true");
   const send=async(names:readonly string[]):Promise<FetchResult|null>=>{
@@ -68,9 +69,16 @@ export const mineHiddenParams=async(input:HiddenParamInput):Promise<HiddenParamR
     const opts={ method, headers:h, body:base.body??undefined, proxy:input.proxy, timeoutMs:input.timeoutMs??8000 } as FetchOptions;
     return request(u.href, opts);
   };
+  // core/verdict decides whether a response is a real page: a login wall, redirect, WAF page or SPA shell is
+  // never "input recognition" however much it differs from the baseline.
+  const requestedPath=(()=>{try{return new URL(base.url).pathname;}catch{return undefined;}})();
+  const judgeResponse=(r:FetchResult):Verdict=>judge({},r,{requestedPath});
+  const notPage=(v:Verdict):string|null=>v.kind==="miss"?`${v.reason} (${v.evidence})`:null;
   const b1=await send([]),b2=await send([]);
   if(!b1||!b2)return finish("request budget exhausted during baseline");
   if(!successfulResponse(b1)||!successfulResponse(b2))return finish("invalid baseline: successful complete responses required");
+  const baselineWall=notPage(judgeResponse(b1));
+  if(baselineWall)return finish(`invalid baseline: ${baselineWall}`);
   if(!stableResponses(b1,b2))return finish("unstable baseline: differential aborted");
   const baseline=responseFingerprint(b1);
   const existing=new Set(where==="query"?[...new URL(base.url).searchParams.keys()]:where==="header"?Object.keys(base.headers??{}):(base.headers?.cookie??"").split(";").map(p=>p.split("=")[0]!.trim()));
@@ -85,6 +93,8 @@ export const mineHiddenParams=async(input:HiddenParamInput):Promise<HiddenParamR
     if(responseFingerprint(control)!==baseline||responseFingerprint(end)!==baseline){unknown.push({param:name,reason:"baseline drift during confirmation"});return;}
     if(responseFingerprint(again)===baseline||responseFingerprint(again)!==responseFingerprint(first)){unknown.push({param:name,reason:"positive difference did not reproduce"});return;}
     if(responseFingerprint(negative)!==baseline){unknown.push({param:name,reason:"junk control also changes response"});return;}
+    const wall=notPage(judgeResponse(again));
+    if(wall){unknown.push({param:name,reason:`response differs but is not a page: ${wall}`});return;}
     found.push({param:name,in:where,evidence:`stable baseline, repeated exact differential, distinct junk control (${junk}) matched baseline; input recognition only`});
   };
   const bucketSize=Math.max(1,Math.floor(input.bucketSize??1));

@@ -385,7 +385,7 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   if (!url) { console.error("--url required for name-guess"); return 2; }
   const { mineHiddenParams } = await import("../../domain/hiddenParams.js");
   const inWhere = flags.in;
-  out(await mineHiddenParams({
+  const r = await mineHiddenParams({
     url, outputRoot: dir,
     in: inWhere === "query" || inWhere === "cookie" || inWhere === "header" ? inWhere : undefined,
     words: jarr(flags, "words"),
@@ -398,8 +398,9 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     timeoutMs: num(flags.timeout),
     maxWords: num(flags["max-words"]),
     bucketSize: num(flags.bucket),
-  }));
-  return 0;
+  });
+  out(r);
+  return r.found.length ? 0 : 1;
   },
   "probe-params": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
