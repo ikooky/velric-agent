@@ -69,15 +69,16 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   }
   const { probeJwtAttack } = await import("../../domain/jwtAttack.js");
   const cand = jarr(flags, "candidates");
-  out(await probeJwtAttack({
+  const r = await probeJwtAttack({
     token, endpoint, outputRoot: dir,
     headers: await jobj<Record<string, string>>(flags, "headers"),
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     secretCandidates: cand,
     publicKeyPem: typeof flags["public-key-file"] === "string" ? await import("node:fs/promises").then(fs => fs.readFile(flags["public-key-file"] as string, "utf8")) : undefined,
-  }));
-  return 0;
+  });
+  out(r);
+  return r.attacks.some(a => a.verdict === "vulnerable") ? 0 : 1;
   },
   "jwks-forge": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;

@@ -1,5 +1,6 @@
 import { type FetchResult, request } from "../core/http.js";
-import { writeArtifact } from "../core/artifacts.js";
+import { writeJson } from "../core/artifacts.js";
+import { judge, type MissReason } from "../core/verdict.js";
 import { createHmac, randomBytes } from "node:crypto";
 
 export interface JwtAttackInput {
@@ -31,9 +32,12 @@ const enc = (s: string | Buffer): string => Buffer.from(s).toString("base64url")
 const list = (v: unknown): string[] => Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(/[ ,|]+/).filter(Boolean) : [];
 const secrets = ["secret", "password", "123456", "jwt_secret", "key", "your-256-bit-secret", "changeme", "admin", "test", "s3cr3t", "jwt", "token", "hs256-secret", "mysecret", "qwerty"];
 const cleanHeaders = (h: Record<string, string> = {}): Record<string, string> => Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), v]).filter(([k]) => !/^(?:cookie|authorization|proxy-authorization|x-.*(?:key|token|auth|csrf)|api-key|if-none-match|if-modified-since)$/.test(k!)));
+// Transport-level usability is the module's (429/5xx/incomplete never decide an attack). WHAT a
+// usable response is — authenticated resource, denial, login wall, WAF page — is core/verdict's.
 const usable = (r: FetchResult): boolean => r.status > 0 && r.status !== 429 && r.status < 500 && !r.error && (r as FetchResult & { complete?: boolean }).complete !== false;
-const success = (r: FetchResult): boolean => usable(r) && r.status >= 200 && r.status < 300;
-const denied = (r: FetchResult): boolean => usable(r) && ([401, 403].includes(r.status) || (r.status >= 200 && r.status < 300 && /"(?:error|message)"\s*:\s*"[^"\n]*(?:unauthenticated|unauthorized|invalid token|authentication required|not authenticated)/i.test(r.body)));
+const success = (r: FetchResult): boolean => usable(r) && judge({}, r).kind === "hit";
+const DENIAL: ReadonlySet<MissReason> = new Set<MissReason>(["denied", "deniedish-200", "login-page", "login-redirect"]);
+const denied = (r: FetchResult): boolean => { if (!usable(r)) return false; const v = judge({}, r); return v.kind === "miss" && DENIAL.has(v.reason); };
 const leaves = (text: string): Map<string, string> => {
   const out = new Map<string, string>();
   const walk = (v: unknown, path: string, depth: number): void => {
@@ -96,5 +100,5 @@ export const probeJwtAttack = async (input: JwtAttackInput): Promise<JwtAttackRe
   }
   const claims = { roles: list(payload.role ?? payload.roles ?? payload["role-names"] ?? payload.authorities), scopes: list(payload.scope ?? payload.scopes), permissions: list(payload.permissions ?? payload.perms), subject: typeof payload.sub === "string" ? payload.sub : null, issuer: typeof payload.iss === "string" ? payload.iss : null, audience: Array.isArray(payload.aud) ? payload.aud.join(",") : typeof payload.aud === "string" ? payload.aud : null };
   const result = { tokenPreview: input.token.slice(0, 24), claims, header, oracle, attacks };
-  return { ...result, artifacts: [await writeArtifact(input.outputRoot, "jwt_attack.json", JSON.stringify(result, null, 2))] };
+  return { ...result, artifacts: [await writeJson(input.outputRoot, "jwt_attack.json", result)] };
 };
