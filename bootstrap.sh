@@ -58,8 +58,8 @@ verify() {
   [ "$n" -ge 40 ] || { log_err "command matrix incomplete ($n commands)"; return 1; }
   log_ok "verified: $n commands available"
   # The README command section is rendered from the registry; refuse to call a drifted README "verified".
-  node scripts/gen-command-docs.ts --check --docs-only >/dev/null 2>&1 || { log_err "references/categories out of sync — run: node scripts/gen-command-docs.ts --write"; return 1; }
-  log_ok "command reference docs in sync"
+  node scripts/gen-command-docs.ts --check >/dev/null 2>&1 || { log_err "skill reference docs out of sync or invalid — run: node scripts/gen-command-docs.ts --check"; return 1; }
+  log_ok "skill reference docs valid and in sync (playbooks, categories, SKILL.md)"
 }
 
 case "${1:-install}" in

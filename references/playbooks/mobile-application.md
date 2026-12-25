@@ -37,7 +37,7 @@ Flutter / 原生 Android / 加密信封 / 设备登录 / 签名 API / HLS 媒体
 → [`velric-agent device-login <loginUrl> <outdir> [--body-template T] [--extra-body[-file] J] [--sign-scheme[-file] J] [--cipher-key K]`](../categories/authn/tools/device-login.md)
    判据：`working[]`
    `--sign-scheme` 给签名方式（json / @file），`--extra-body` 加字段；`working[].scheme` 是通过的签名方案
-   `working` 要求返回 token 与基线**不同**；`--body-template` 里的 `{DEVICE}` 每次替换成新随机 id，设备号字段名用 FIELDS 候选逐个试
+   `working` 要求返回 token 与基线**不同**；设备号字段用 `--body-template` 的 `{DEVICE}` 占位（每次新随机 id）
 
 <a id="app-api"></a>
 ### 阶段 5 — 签名 API 重放

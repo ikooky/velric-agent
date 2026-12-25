@@ -141,10 +141,11 @@ describe("core/rateLimit", () => {
 });
 
 describe("docs in sync", () => {
-  it("references/categories match the registry (exit 1 when drifted)", async () => {
+  it("skill reference docs are valid and in sync (exit 1 when drifted)", async () => {
     const { execFileSync } = await import("node:child_process");
-    const run = (): number => { try { execFileSync(process.execPath, ["scripts/gen-command-docs.ts", "--check", "--docs-only"], { stdio: "pipe" }); return 0; } catch (e) { return (e as { status: number }).status; } };
-    expect(run()).toBe(0);
+    const run = (args: string[]): number => { try { execFileSync(process.execPath, ["scripts/gen-command-docs.ts", ...args], { stdio: "pipe" }); return 0; } catch (e) { return (e as { status: number }).status; } };
+    expect(run(["--check", "--docs-only"])).toBe(0);
+    expect(run(["--check"])).toBe(0); // playbooks exist, anchors resolve, SKILL.md carries no command table
   });
 });
 
