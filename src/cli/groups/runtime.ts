@@ -90,8 +90,9 @@ export const RuntimeHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const [u, dir] = positional as [string, string, ...string[]];
   
   const { probeWsOrigin } = await import("../../domain/wsOrigin.js");
-  out(await probeWsOrigin({ url: u, outputRoot: dir }));
-  return 0;
+  const r = await probeWsOrigin({ url: u, outputRoot: dir });
+  out(r);
+  return r.vulnerable ? 0 : 1;
   } }),
 
   "hls-chain": command({ usage: "hls-chain <gateway-{PATH}|url> <playlistPath|url> <outdir> [--key-url U] [--token T] [--max-segments 2 | --all] [--no-probe-arbitrary]", desc: "HLS capability chain: playlist + key rotation + fMP4 init + segment decrypt (TS sync / fMP4 box verified); --all resumable full download + concat list", run: async (ctx) => {    const { positional, flags, out, num, resolveProxy } = ctx;
