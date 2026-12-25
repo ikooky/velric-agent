@@ -5,8 +5,8 @@ import { SessionJar, sameOrigin } from "../core/credentials.js";
 import { executionRunId } from "../core/execution.js";
 import { readJson, withRootLock, writeJson } from "../core/storage.js";
 
-import { fetchUrl } from "../adapters/http.js";
-import { ensureDir, writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { chunkUrls, originOf } from "../domain/chunks.js";
 import { classifyPaths, extractPathLiterals, extractRoutes } from "../domain/endpoints.js";
 

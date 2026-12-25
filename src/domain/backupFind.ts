@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { ensureDir, writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { join } from "node:path";
 
 /** Backup-file discovery (Wapiti mod_backup-style): probes common backup

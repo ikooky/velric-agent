@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type * as ESTree from "estree";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { parseJavaScript, walkAst } from "./rename.js";
 
 export interface DomSinkInput { readonly jsDir: string; readonly outputRoot: string; readonly maxFiles?: number }

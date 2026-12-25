@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Open redirect + path traversal surface: redirect parameter differential
  *  (Location header analysis, scheme/host escape) + traversal encoding

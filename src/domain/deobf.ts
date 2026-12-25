@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import * as eslintScope from "eslint-scope";
 import type * as ESTree from "estree";
 import { join } from "node:path";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { parseJavaScript, walkAst } from "./rename.js";
 
 export interface DeobfInput {

@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Web cache deception/poisoning surface probe:
  *  1) path suffix tricks (/api/me/nonexist.css) that make caches store

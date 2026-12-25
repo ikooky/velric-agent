@@ -50,7 +50,7 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     return 2;
   }
   const { readJsCorpus } = await import("../../application/harvest.js");
-  const { writeArtifact } = await import("../../adapters/artifacts.js");
+  const { writeArtifact } = await import("../../core/artifacts.js");
   const { classifyPaths, extractPathLiterals, extractRoutes } = await import(
     "../../domain/endpoints.js"
   );

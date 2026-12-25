@@ -1,8 +1,8 @@
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { safePath } from "../core/storage.js";
 import { discoveryOrigin, discoveryUrl } from "./pathProbe.js";
 

@@ -47,7 +47,7 @@ export interface EnrichResult {
 
 // The guarded writer (absolute-root assertion + path-escape refusal) —
 // a local join()+writeFile copy silently lost that protection.
-import { writeArtifact as guardedWriteArtifact } from "../adapters/artifacts.js";
+import { writeArtifact as guardedWriteArtifact } from "../core/artifacts.js";
 export const writeArtifact = guardedWriteArtifact;
 
 const rootOf = (host: string): string => {

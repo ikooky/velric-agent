@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { Agent, ProxyAgent, Socks5ProxyAgent, fetch as undiciFetch, request as undiciRequest, getGlobalDispatcher, type Dispatcher } from "undici";
-import { acquire } from "../domain/rateLimit.js";
-import { getProxyPool, setProxyPool, type ProxyPool } from "../domain/proxyPool.js";
-import { executionRunId, executionSignal, recordReceipt } from "../core/execution.js";
-import { principalHash, credentialScope, SessionJar } from "../core/credentials.js";
+import { acquire } from "../core/rateLimit.js";
+import { getProxyPool, setProxyPool, type ProxyPool } from "../core/proxyPool.js";
+import { executionRunId, executionSignal, recordReceipt } from "./execution.js";
+import { principalHash, credentialScope, credentialHeaders, SessionJar } from "./credentials.js";
 
 let globalRps = 0;
 export const setGlobalRateLimit = (rps: number): void => { globalRps = Number.isFinite(rps) ? Math.max(0, rps) : 0; };
@@ -184,4 +184,77 @@ const fetchOnce = async (url: string, options: FetchOptions): Promise<FetchResul
     result = { ...result, receiptId: receipt.id };
   }
   return result;
+};
+
+// ---------------------------------------------------------------------------
+// Canonical request entry for every command. `fetchUrl` stays the transport;
+// commands call `request` so the wire policy (redirect/retry/size) is a
+// property of the MODE, not of each module's hand-assembled options.
+// ---------------------------------------------------------------------------
+
+/** How the request is authenticated. `header` takes a full "Name: value" line. */
+export type Identity =
+  | { readonly kind: "none" }
+  | { readonly kind: "bearer"; readonly value: string }
+  | { readonly kind: "cookie"; readonly value: string }
+  | { readonly kind: "header"; readonly value: string }
+  | { readonly kind: "headers"; readonly value: Readonly<Record<string, string>> };
+
+export const ANON: Identity = { kind: "none" };
+
+export interface RequestOptions {
+  /** differential (default): manual redirect, 1 attempt, 256K — a probe must
+   *  count its own requests and never mistake a 302→login 200 for access.
+   *  fetch: follow redirects, retry transient 5xx up to 3x, 4M cap. */
+  readonly mode?: "differential" | "fetch";
+  readonly method?: string;
+  readonly body?: string;
+  readonly bodyBuffer?: Buffer;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly identity?: Identity;
+  readonly proxy?: string;
+  readonly proxyPool?: ProxyPool;
+  readonly timeoutMs?: number;
+  readonly maxBytes?: number;
+  readonly raw?: boolean;
+  readonly signal?: AbortSignal;
+  readonly queueTimeoutMs?: number;
+  readonly rejectUnauthorized?: boolean;
+  readonly proxyRejectUnauthorized?: boolean;
+}
+
+const identityHeaders = (id: Identity | undefined): Record<string, string> => {
+  if (!id || id.kind === "none") return {};
+  if (id.kind === "headers") return { ...id.value };
+  if (id.kind === "bearer") return { authorization: id.value.startsWith("Bearer ") || id.value.startsWith("bearer ") ? id.value : `Bearer ${id.value}` };
+  if (id.kind === "cookie") return { cookie: id.value };
+  // Full header line "Name: value" (any name); bare values fall back to the
+  // credential heuristic (authorization: / Bearer / cookie).
+  const m = /^([A-Za-z0-9-]+)\s*:\s*(.*)$/.exec(id.value);
+  if (m && !/^(?:authorization|cookie)$/i.test(m[1]!)) return { [m[1]!.toLowerCase()]: m[2]! };
+  return credentialHeaders(id.value);
+};
+
+export const request = (url: string, o: RequestOptions = {}): Promise<FetchResult> => {
+  const mode = o.mode ?? "differential";
+  const diff = mode === "differential";
+  const headers: Record<string, string> = { ...(o.headers ?? {}), ...identityHeaders(o.identity) };
+  if (o.body !== undefined && !Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) headers["content-type"] = "application/json";
+  return fetchUrl(url, {
+    method: o.method,
+    body: o.body,
+    bodyBuffer: o.bodyBuffer,
+    headers,
+    maxAttempts: diff ? 1 : 3,
+    redirect: diff ? "manual" : "follow",
+    maxBytes: o.maxBytes ?? (diff ? 256 * 1024 : 4 * 1024 * 1024),
+    proxy: o.proxy,
+    proxyPool: o.proxyPool,
+    timeoutMs: o.timeoutMs ?? (diff ? 10_000 : 25_000),
+    raw: o.raw,
+    signal: o.signal,
+    queueTimeoutMs: o.queueTimeoutMs,
+    rejectUnauthorized: o.rejectUnauthorized,
+    proxyRejectUnauthorized: o.proxyRejectUnauthorized,
+  });
 };

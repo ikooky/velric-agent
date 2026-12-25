@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Password policy surface: whether registration/password-change accepts
  *  trivially weak passwords (empty, "1", "password", top-100 common),

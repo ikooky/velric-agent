@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { writeArtifact, artifactPath, ensureDir } from "../adapters/artifacts.js";
+import { writeArtifact, artifactPath, ensureDir } from "../core/artifacts.js";
 import { unzipSync, type UnzipFileInfo } from "fflate";
 
 /** Upper bound on a single decompressed .so. Real libapp.so tops out around

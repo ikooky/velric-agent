@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** OAuth / OIDC authorization-request tampering: redirect_uri parsing quirks
  *  that silently land the code at an attacker host (open redirect → account

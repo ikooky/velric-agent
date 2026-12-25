@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { fetchUrl, type FetchOptions, type FetchResult } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl, type FetchOptions, type FetchResult } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { normalizeHeaders, type RoleOverride } from "../core/credentials.js";
 import { prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
 import { completeResponse, responseFingerprint, successfulResponse, stableResponses } from "./parameterVerification.js";

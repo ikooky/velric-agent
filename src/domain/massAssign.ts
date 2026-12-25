@@ -1,5 +1,5 @@
 import { captureVerification, evaluateVerification, sendParameterRequest, successfulResponse, type ParameterProof, type ParameterVerification } from "./parameterVerification.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { type RoleOverride } from "../core/credentials.js";
 import { exactResponseValue, injectParameter, loadParameterSamples, prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
 

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { openTunnel, readSocket } from "../adapters/rawTunnel.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { executionRunId, executionSignal, recordReceipt } from "../core/execution.js";
 import { principalHash } from "../core/credentials.js";
 

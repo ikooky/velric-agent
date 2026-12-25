@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchOptions, type FetchResult } from "../adapters/http.js";
+import { fetchUrl, type FetchOptions, type FetchResult } from "../core/http.js";
 import { exactResponseValue, type ParameterRequest } from "./parameterModel.js";
 import { sameOrigin, principalHash } from "../core/credentials.js";
 

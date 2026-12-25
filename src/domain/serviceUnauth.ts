@@ -1,7 +1,7 @@
 import { connect } from "node:net";
 import { lookup as dnsLookup } from "node:dns/promises";
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Unauthenticated infrastructure services — the direct "backstage" class of
  *  exposure: Redis with no AUTH, Docker API without TLS/auth, etcd/Consul KV

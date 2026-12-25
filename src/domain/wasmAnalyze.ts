@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 export interface WasmAnalyzeInput { readonly file: string; readonly outputRoot: string; }
 export interface WasmFunction { readonly index: number; readonly name: string; readonly params: string[]; readonly results: string[]; readonly kind: "import" | "local"; }

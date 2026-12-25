@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Signed-URL enforcement: does the storage backend really verify the
  *  signature, or only the presence of a token? Strips signature, strips

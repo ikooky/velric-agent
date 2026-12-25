@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import {normalizeBody, charSimilarity, escapeRegex} from "./normalize.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import {normalizeBody, charSimilarity, escapeRegex} from "../core/text.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** SQL injection differential probe: syntax-error oracles (quote balancing),
  *  boolean blind (AND 1=1 vs AND 1=2), time-based (sleep, bounded),

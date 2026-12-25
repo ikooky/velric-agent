@@ -4,7 +4,7 @@ import type { Socket } from "node:net";
 import { executionSignal, executionRunId, recordReceipt } from "../core/execution.js";
 import { createHash } from "node:crypto";
 import { principalHash } from "../core/credentials.js";
-import { getProxyPool, type ProxyPool } from "../domain/proxyPool.js";
+import { getProxyPool, type ProxyPool } from "../core/proxyPool.js";
 
 export interface TunnelOptions {
   host: string; port: number; proxy?: string; proxyPool?: ProxyPool; secure?: boolean;

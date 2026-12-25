@@ -115,7 +115,7 @@ export const runBatch = async (input: BatchInput): Promise<BatchResult> => {
       };
     }
     try {
-      const { fetchUrl } = await import("../adapters/http.js");
+      const { fetchUrl } = await import("../core/http.js");
       await fetchUrl(input.notifyWebhook, {
         method: "POST",
         headers: { "content-type": "application/json" },

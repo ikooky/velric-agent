@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Business-logic value abuse: numeric fields that accept out-of-domain
  *  values (negative quantities, zero prices, fractional stock, overflow,

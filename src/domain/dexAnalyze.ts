@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 export interface DexAnalyzeInput { readonly file: string; readonly outputRoot: string; }
 export interface DexClass { readonly name: string; readonly superClass: string; readonly accessFlags: number; readonly methods: { name: string; proto: string }[]; readonly fields: string[]; }

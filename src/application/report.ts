@@ -1,4 +1,4 @@
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { coerceProofKind, proofWording } from "../domain/proofKinds.js";
 import { createHash } from "node:crypto";
 
@@ -168,7 +168,7 @@ const proofIsConfirmed = async (
   // to its address is TAMPERED evidence — the integrity violation propagates
   // to the caller instead of being silently downgraded.
   const { readBlob } = await import("../core/storage.js");
-  const { toolError } = await import("../domain/result.js");
+  const { toolError } = await import("../core/result.js");
   for (const h of hashes) {
     let blob: Buffer | null;
     try {

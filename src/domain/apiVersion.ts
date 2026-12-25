@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** API version-surface drift: same path across version prefixes (v1..v3,
  *  api/, internal/, stable/) probed anonymous vs authenticated — an old

@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Cloud object-storage exposure: anonymous bucket listing, object reads and
  *  (optionally) anonymous writes. S3/GCS/Azure conventions, region re-direct

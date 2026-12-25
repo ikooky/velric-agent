@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { unwrapEnvelope } from "./envelopeBreak.js";
 
 /** Mobile-app signed-request protocol: replay the exact header scheme a Flutter

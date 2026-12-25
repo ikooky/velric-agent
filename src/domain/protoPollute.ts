@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import { normalizeBody, charSimilarity } from "./normalize.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { normalizeBody, charSimilarity } from "../core/text.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Prototype pollution surface probe: JSON body / query gadgets that, when
  *  merged into objects, poison Object.prototype. Detection is by response

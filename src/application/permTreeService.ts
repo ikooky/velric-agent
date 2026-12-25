@@ -1,4 +1,4 @@
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { readJsCorpus } from "./harvest.js";
 import { executionRunId } from "../core/execution.js";
 import {

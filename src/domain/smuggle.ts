@@ -1,5 +1,5 @@
 import { rawHttpExchange, type RawHttpResult } from "../adapters/rawTunnel.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 export interface SmuggleInput {
   readonly baseUrl: string; readonly outputRoot: string; readonly proxy?: string; readonly timeoutMs?: number;

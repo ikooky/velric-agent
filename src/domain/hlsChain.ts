@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact, artifactPath, ensureDir } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact, artifactPath, ensureDir } from "../core/artifacts.js";
 import { createDecipheriv } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 

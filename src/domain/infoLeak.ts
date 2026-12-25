@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Information-disclosure surface: stack traces / internal paths in
  *  errors, verbatim backend banners, JWT/API keys echoed in responses,

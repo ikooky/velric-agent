@@ -1,5 +1,5 @@
-import { fetchUrl, type FetchResult } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl, type FetchResult } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { createHmac, randomBytes } from "node:crypto";
 
 export interface JwtAttackInput {

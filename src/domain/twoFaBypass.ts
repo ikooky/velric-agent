@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { SessionJar } from "../core/credentials.js";
 
 /** Two-factor bypass depth, measured against a live login flow: does the

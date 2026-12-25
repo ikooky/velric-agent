@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
-import { charSimilarity, normalizeBody } from "./normalize.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
+import { charSimilarity, normalizeBody } from "../core/text.js";
 
 /** Subscription / paywall enforcement testing. Answers one question: is the
  *  entitlement checked server-side or only in the UI? Four probes with a free

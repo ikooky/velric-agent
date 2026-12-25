@@ -1,4 +1,4 @@
-import type { ProxyPool } from "../domain/proxyPool.js";
+import type { ProxyPool } from "../core/proxyPool.js";
 
 /** Shared CLI context handed to every command handler. */
 export interface Ctx {
@@ -44,12 +44,12 @@ export const jobj = async <T>(flags: Record<string, string | boolean | undefined
 export const poolState: { pool?: ProxyPool } = {};
 
 export const resolveProxy = async (flags: Record<string, string | boolean | undefined>): Promise<string | undefined> => {
-  const { setGlobalRateLimit } = await import("../adapters/http.js");
+  const { setGlobalRateLimit } = await import("../core/http.js");
   if (typeof flags.rps === "string" && Number(flags.rps) > 0) setGlobalRateLimit(Number(flags.rps));
   if (typeof flags.proxy === "string") return flags.proxy;
   if (typeof flags["proxy-pool"] === "string") {
     if (!poolState.pool) {
-      const { ProxyPool } = await import("../domain/proxyPool.js");
+      const { ProxyPool } = await import("../core/proxyPool.js");
       poolState.pool = await ProxyPool.fromFile(flags["proxy-pool"]);
     }
     return poolState.pool.next() ?? undefined;

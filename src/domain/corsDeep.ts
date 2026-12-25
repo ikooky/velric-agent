@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Deep CORS exploitability: reflection matrix (origin patterns × credentialed
  *  requests × HTTP methods), preflight handling, null-origin acceptance,

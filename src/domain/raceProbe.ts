@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Race condition (TOCTOU) probe: fires N concurrent copies of a state-
  *  mutating request that a correct implementation must admit exactly once

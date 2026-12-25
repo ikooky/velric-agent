@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 export interface WasmDisasmInput { readonly file: string; readonly outputRoot: string; readonly maxFunctions?: number; }
 export interface WasmInstr { readonly offset: number; readonly opcode: number; readonly name: string; readonly imm?: string; }

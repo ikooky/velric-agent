@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { createHash } from "node:crypto";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { safePath } from "../core/storage.js";
 
 export interface MapContent {

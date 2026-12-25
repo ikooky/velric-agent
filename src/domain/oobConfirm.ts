@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes, privateDecrypt, constants as cryptoCo
 import { createDecipheriv } from "node:crypto";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 
 /** Out-of-band callback confirmation (interactsh protocol): registers an
  *  RSA keypair with a public interactsh server, mints per-payload

@@ -1,5 +1,5 @@
-import { fetchUrl, type FetchResult } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl, type FetchResult } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Post-login exploitation of the panels admin-creds takes over. Login alone
  *  is not a shell: this drives the panel-native path to execution or full

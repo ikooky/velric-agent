@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { normalizeBody, charSimilarity } from "./normalize.js";
+import { fetchUrl } from "../core/http.js";
+import { normalizeBody, charSimilarity } from "../core/text.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 

@@ -5,7 +5,7 @@
  */
 import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { renameIdentifiers } from "./rename.js";
 import { buildWebpackGraph } from "./webpackGraph.js";
 

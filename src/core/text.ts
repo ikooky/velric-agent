@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /** Identity-preserving comparison helpers for authorization differentials.
  *
  * Normalization is deliberately opt-in for volatility: without repeated
@@ -133,3 +134,17 @@ export const charSimilarity = (a: string, b: string): number => {
 /** Escape a literal string for safe interpolation into a RegExp (param names,
  *  canaries) — prevents regex-metachar crashes and ReDoS-shaped patterns. */
 export const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Stable hex digest of a string/bytes value (artifact names, fingerprint keys). */
+export const sha = (v: string | Uint8Array): string => createHash("sha256").update(v).digest("hex");
+
+/** Secret redaction for evidence lines: keeps a prefix/suffix hint and the
+ *  length, never the middle. Short values collapse to a fixed marker. */
+export const mask = (v: string): string => {
+  if (v.length <= 8) return "***";
+  if (v.length <= 16) return `${v.slice(0, 2)}***${v.slice(-1)} (${v.length})`;
+  return `${v.slice(0, 4)}***${v.slice(-2)} (${v.length})`;
+};
+
+/** Default similarity used by verdicts: bounded char similarity. */
+export const similarity = charSimilarity;

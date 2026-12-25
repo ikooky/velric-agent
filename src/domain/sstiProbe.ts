@@ -1,6 +1,6 @@
-import { escapeRegex } from "./normalize.js";
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { escapeRegex } from "../core/text.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** SSTI (server-side template injection) surface: engine-agnostic canary
  *  arithmetic ({{7*7}}, ${7*7}, <%= 7*7 %>, #set, {7*7}, #{7*7}) with

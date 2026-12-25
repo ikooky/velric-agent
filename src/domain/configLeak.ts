@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
-import { charSimilarity, normalizeBody } from "./normalize.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
+import { charSimilarity, normalizeBody } from "../core/text.js";
 
 /** Runtime config leakage in SPAs: config.js / env.js / runtime-config.json
  *  bundles that are served in production and carry keys the build-time

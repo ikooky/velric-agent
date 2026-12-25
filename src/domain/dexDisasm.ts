@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import type { DexAnalysis } from "./dexAnalyze.js";
 
 export interface DexDisasmInput { readonly file: string; readonly outputRoot: string; readonly maxMethods?: number; readonly classFilter?: string; }

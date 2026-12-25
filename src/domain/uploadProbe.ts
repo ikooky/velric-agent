@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** File-upload attack surface: content-type confusion, extension/MIME
  *  mismatch acceptance, SVG script carrier, polyglot prefix, oversized

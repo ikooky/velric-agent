@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** GraphQL query-depth & alias-bombing surface: measures whether the server
  *  enforces depth/complexity limits by firing bounded escalation ladders

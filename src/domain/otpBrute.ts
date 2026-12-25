@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** OTP/2FA brute-force surface: measures whether the verify endpoint
  *  rate-limits repeated wrong codes. Sends a bounded sample of wrong

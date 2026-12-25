@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Host-header / password-reset poisoning surface: injectable Host,
  *  X-Forwarded-Host, X-Forwarded-Proto, X-Original-URL and their effect

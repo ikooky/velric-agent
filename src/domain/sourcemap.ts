@@ -1,8 +1,8 @@
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join, dirname, resolve, relative, isAbsolute } from "node:path";
 import { readdir, readFile } from "node:fs/promises";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { recoverMapContents, type MapContent } from "./sourceRecover.js";
 import { safePath } from "../core/storage.js";
 

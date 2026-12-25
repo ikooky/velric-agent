@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { unwrapEnvelopeBody } from "./envelopeBreak.js";
 
 /** Anonymous device-registration login: many mobile backends hand out session

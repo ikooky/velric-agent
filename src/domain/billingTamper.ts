@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Checkout / billing tampering matrix. The client-supplied price is the
  *  attack surface: zero, one-cent, negative, huge, float precision, currency

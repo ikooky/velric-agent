@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
-import { normalizeBody, tokenSimilarity } from "./normalize.js";
+import { normalizeBody, tokenSimilarity } from "../core/text.js";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 

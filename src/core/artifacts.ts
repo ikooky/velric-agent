@@ -1,7 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 
-import { toolError } from "../domain/result.js";
+import { toolError } from "./result.js";
 
 /**
  * Artifact writing. Every producing tool writes only under a caller-supplied
@@ -53,4 +53,16 @@ export const ensureDir = async (outputRoot: string): Promise<string> => {
   const root = assertAbsoluteRoot(outputRoot);
   await mkdir(root, { recursive: true });
   return root;
+};
+
+/** JSON artifact in one call — the only way a command persists a document. */
+export const writeJson = (
+  outputRoot: string,
+  name: string,
+  doc: unknown,
+): Promise<{ path: string; bytes: number }> => writeArtifact(outputRoot, name, JSON.stringify(doc, null, 2));
+
+/** Read a JSON file if it exists and parses; undefined otherwise. */
+export const readJsonIf = async <T>(path: string): Promise<T | undefined> => {
+  try { return JSON.parse(await readFile(path, "utf8")) as T; } catch { return undefined; }
 };

@@ -1,5 +1,5 @@
 import { readFile, readdir } from "node:fs/promises";
-import { ensureDir, writeArtifact } from "../adapters/artifacts.js";
+import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { join, relative } from "node:path";
 import { createHash } from "node:crypto";
 

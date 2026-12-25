@@ -1,4 +1,4 @@
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { connect as rawConnect } from "node:net";
 import { createHash } from "node:crypto";
 

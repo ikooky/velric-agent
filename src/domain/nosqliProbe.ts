@@ -1,6 +1,6 @@
-import { escapeRegex } from "./normalize.js";
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { escapeRegex } from "../core/text.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** NoSQL injection differential: operator injection ($ne/$gt/$regex/$where),
  *  type-juggling ([] | 0 | null | {} values), and Mongo grammar errors.

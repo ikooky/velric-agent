@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import { normalizeBody, charSimilarity } from "./normalize.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { normalizeBody, charSimilarity } from "../core/text.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Privilege-escalation parameter probe: role/admin/admin flag params that,
  *  when set by a low-priv session (or anonymous), change the response

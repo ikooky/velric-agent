@@ -82,7 +82,7 @@ export const runAutoPipeline = async (input: AutoInput): Promise<AutoResult> => 
 
   // Checkpoint resume: stages already marked ok in checkpoint.json are skipped
   // (their artifacts are on disk). Wipe checkpoint.json for a fresh run.
-  const { readCheckpoint, writeStageDone } = await import("../domain/rateLimit.js");
+  const { readCheckpoint, writeStageDone } = await import("../application/checkpoint.js");
   const cp = input.resume === false ? { stages: {} } : await readCheckpoint(root, input.seed);
   const done = (stage: string): boolean => cp.stages[stage]?.status === "ok";
   const mark = async (stage: string): Promise<void> => { await writeStageDone(root, stage, input.seed); };
@@ -96,7 +96,7 @@ export const runAutoPipeline = async (input: AutoInput): Promise<AutoResult> => 
       // Gate discipline: a detected WAF means the rest of the pipeline must
       // slow down (unless the operator pinned an explicit rate).
       if (fp.waf.length > 0 && input.rps === undefined) {
-        const { setGlobalRateLimit } = await import("../adapters/http.js");
+        const { setGlobalRateLimit } = await import("../core/http.js");
         setGlobalRateLimit(5);
         stages.push({ stage: "waf_throttle", status: "ok", detail: `waf=${fp.waf.join(",")} → global rps capped at 5` });
       }
@@ -150,7 +150,7 @@ export const runAutoPipeline = async (input: AutoInput): Promise<AutoResult> => 
 
   // ---- Stage 2: classify SPA vs MPA (fetch entry HTML once) ----
   // heuristic: heavy <script src> bundle + SPA framework markers → SPA; else MPA
-  const { fetchUrl } = await import("../adapters/http.js");
+  const { fetchUrl } = await import("../core/http.js");
   const base = /^https?:\/\//i.test(input.seed) ? input.seed : `https://${input.seed}`;
   let mode: "spa" | "mpa" = "mpa";
   try {
@@ -537,7 +537,7 @@ export const runAutoPipeline = async (input: AutoInput): Promise<AutoResult> => 
     // GraphQL introspection probe (deterministic, one POST)
     try {
       const gqlUrl = new URL("/graphql", base).href;
-      const { fetchUrl } = await import("../adapters/http.js");
+      const { fetchUrl } = await import("../core/http.js");
       const intro = await fetchUrl(gqlUrl, {
         method: "POST",
         headers: { "content-type": "application/json" },

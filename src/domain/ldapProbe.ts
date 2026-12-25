@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import {normalizeBody, charSimilarity, escapeRegex} from "./normalize.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import {normalizeBody, charSimilarity, escapeRegex} from "../core/text.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** LDAP injection differential: filter-grammar payloads (*, )(uid=*),
  *  boolean AND/OR filter widening, and LDAP error signatures. An injected

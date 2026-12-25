@@ -1,4 +1,4 @@
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 

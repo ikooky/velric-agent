@@ -4,7 +4,7 @@ import { hashRequest, hashResponse, recordReceipt, executionRunId } from "../cor
 import { principalHash, sameOrigin } from "../core/credentials.js";
 import { mergeBrowserSamples, writeOwnedManifest } from "./harvest.js";
 
-import { ensureDir, writeArtifact } from "../adapters/artifacts.js";
+import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import {
   DEFAULT_HOOK_CONFIG,
   buildPreloadScript,

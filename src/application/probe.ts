@@ -1,6 +1,6 @@
 import { tlsCertificate } from "../domain/tlsAudit.js";
 
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 
 const TITLE_RE = /<title[^>]*>([\s\S]*?)<\/title>/i;
 

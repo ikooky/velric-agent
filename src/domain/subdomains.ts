@@ -1,4 +1,4 @@
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 import { resolveWith, type ResolveResult } from "./dnsResolve.js";
 import { randomUUID } from "node:crypto";
 

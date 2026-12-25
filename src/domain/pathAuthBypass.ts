@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
-import { charSimilarity, normalizeBody } from "./normalize.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
+import { charSimilarity, normalizeBody } from "../core/text.js";
 
 /** Authorization-filter path confusion: front proxies (nginx/Apache) and the
  *  app container disagree about the normalized path, so the filter guards

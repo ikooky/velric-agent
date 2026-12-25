@@ -1,4 +1,4 @@
-import { ensureDir, writeArtifact } from "../adapters/artifacts.js";
+import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { createHash } from "node:crypto";
 import { EvidenceStore } from "./graphs.js";
 import { withRootLock } from "../core/storage.js";

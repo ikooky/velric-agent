@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { fetchUrl } from "../adapters/http.js";
+import { fetchUrl } from "../core/http.js";
 import { readJson, writeJson, withRootLock } from "../core/storage.js";
 import { withExecution } from "../core/execution.js";
 import { loadGraph, saveGraph } from "../application/graph.js";

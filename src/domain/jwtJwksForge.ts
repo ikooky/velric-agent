@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { generateKeyPairSync, createSign, createHash } from "node:crypto";
 
 /** JWT jku/x5u header forgery: if the verifier fetches the JWKS from a

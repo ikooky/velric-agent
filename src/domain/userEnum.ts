@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
-import { charSimilarity, normalizeBody } from "./normalize.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
+import { charSimilarity, normalizeBody } from "../core/text.js";
 
 /** Account enumeration oracles. The world splits in two: servers that answer
  *  "user exists" differently for a valid account (status or text), and servers

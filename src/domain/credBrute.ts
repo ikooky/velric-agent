@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Credential brute-force surface: bounded dictionary spray against a login
  *  endpoint with per-response semantic classification (auth-ok / bad-cred /

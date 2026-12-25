@@ -1,5 +1,5 @@
 import { openTunnel } from "../adapters/rawTunnel.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { executionSignal } from "../core/execution.js";
 
 /** TCP connect port scan (top-ports list, no SYN). Deterministic, bounded. */

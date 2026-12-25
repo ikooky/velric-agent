@@ -132,7 +132,7 @@ export const crackHashes = async (input: CrackInput): Promise<CrackResult> => {
     if (found) cracked.push(found);
   }
   const elapsedMs = Date.now() - start;
-  const { writeArtifact } = await import("../adapters/artifacts.js");
+  const { writeArtifact } = await import("../core/artifacts.js");
   const body = JSON.stringify({ cracked, unsupported, attempts, elapsedMs }, null, 2);
   const artifact = await writeArtifact(input.outputRoot, "hash_crack.json", body);
   return { cracked, unsupported, attempts, elapsedMs, artifacts: [artifact] };

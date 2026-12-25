@@ -1,6 +1,6 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
-import { charSimilarity, normalizeBody } from "./normalize.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
+import { charSimilarity, normalizeBody } from "../core/text.js";
 
 /** Deserialization surface: where does the app accept a serialized object and
  *  try to parse it? Passive scan (serialized blobs already in cookies/params,

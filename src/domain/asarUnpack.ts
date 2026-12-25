@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Electron .asar unpack + entitlement-check localization. Extracts the app
  *  archive (bounded), maps package identity and update feed, then locates

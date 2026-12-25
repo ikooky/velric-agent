@@ -21,7 +21,7 @@ import {
 } from "graphql";
 import { principalHash, stripCredentials } from "../core/credentials.js";
 import { executionRunId, recordReceipt } from "../core/execution.js";
-import { httpDispatcher } from "../adapters/http.js";
+import { httpDispatcher } from "../core/http.js";
 
 /** GraphQL field-level authorization: build schema-valid AST operations from
  *  the introspected SDL (graphql buildSchema/parse/validate — never regex

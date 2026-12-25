@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { ensureDir, writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { join } from "node:path";
 import { parseMpaPage } from "../domain/mpa.js";
 import { ownCorpus, writeOwnedManifest } from "./harvest.js";

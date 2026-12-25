@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Password-reset depth beyond "does it send mail": host-header poisoning,
  *  email-alias bypass, token shape/entropy analysis (uuid4 vs sequential vs

@@ -1,5 +1,5 @@
-import { fetchUrl, type FetchResult } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl, type FetchResult } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Admin console default-credential takeover: fingerprint a panel, then try
  *  the vendor's shipped default credential pairs and verify with a marker

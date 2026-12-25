@@ -1,5 +1,5 @@
-import { fetchUrl, type FetchResult } from "../adapters/http.js";
-import { ensureDir, writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl, type FetchResult } from "../core/http.js";
+import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SessionJar, normalizeHeaders, sameOrigin } from "../core/credentials.js";

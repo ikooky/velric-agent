@@ -1,5 +1,5 @@
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { fetchUrl } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 
 /** Actuator write-path exploitation, one level past `actuator-exploit`:
  *  Jolokia MBean read/exec (system properties, explicit GC), env mutation
