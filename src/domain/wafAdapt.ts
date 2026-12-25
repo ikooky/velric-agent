@@ -1,5 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 /** WAF-adaptive payload delivery: fires a payload, detects WAF interception
@@ -84,7 +84,6 @@ const mutations: { name: string; make: (p: string, seed: { v: number }) => strin
 ];
 
 export const probeWafAdapt = async (input: WafAdaptInput): Promise<WafAdaptResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers };
   const method = input.method ?? "GET";
   const in_ = input.in ?? "query";
@@ -140,8 +139,6 @@ export const probeWafAdapt = async (input: WafAdaptInput): Promise<WafAdaptResul
     }
   }
 
-  const bodyStr = JSON.stringify({ attempts, deliveredBy, wafFingerprint }, null, 2);
-  const path = join(input.outputRoot, "waf_adapt.json");
-  await writeFile(path, bodyStr, "utf8");
-  return { attempts, deliveredBy, wafFingerprint, artifacts: [{ path, bytes: Buffer.byteLength(bodyStr) }] };
+  const artifact = await writeJson(input.outputRoot, "waf_adapt.json", { attempts, deliveredBy, wafFingerprint });
+  return { attempts, deliveredBy, wafFingerprint, artifacts: [artifact] };
 };

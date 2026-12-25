@@ -1,6 +1,6 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
 import { normalizeBody, charSimilarity } from "../core/text.js";
-import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 /** IDOR deep probe: beyond the numeric +1 prescreen — path-segment IDs,
@@ -117,7 +117,6 @@ const stripCredentialHeaders = (headers?: Record<string, string>): Record<string
 };
 
 export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
   const objectIds = input.objectIds ?? [];
 
@@ -232,8 +231,6 @@ export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResul
     }
   }
 
-  const bodyStr = JSON.stringify({ probed: targets.length, candidates }, null, 2);
-  const path = join(input.outputRoot, "idor_deep.json");
-  await writeFile(path, bodyStr, "utf8");
-  return { probed: targets.length, candidates, artifacts: [{ path, bytes: Buffer.byteLength(bodyStr) }] };
+  const artifact = await writeJson(input.outputRoot, "idor_deep.json", { probed: targets.length, candidates });
+  return { probed: targets.length, candidates, artifacts: [artifact] };
 };

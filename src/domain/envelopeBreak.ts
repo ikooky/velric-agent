@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { isAbsolute } from "node:path";
 import { createHash, createDecipheriv } from "node:crypto";
+import { isAbsolute } from "node:path";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Encrypted-response envelope breaker for app/web fronts whose bundle embeds

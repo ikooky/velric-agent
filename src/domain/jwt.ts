@@ -1,5 +1,6 @@
+import { writeJson } from "../core/artifacts.js";
 import { createHmac } from "node:crypto";
-import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
+import { readFile,readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 /** JWT analysis: decode payloads from harvested tokens (secret-scan bycatch),
@@ -48,7 +49,6 @@ const WEAK_SECRETS = [
 ];
 
 export const inspectJwt = async (input: JwtInspectInput): Promise<JwtInspectResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const tokens = new Set<string>();
   if (input.token) tokens.add(input.token.trim());
 
@@ -99,8 +99,6 @@ export const inspectJwt = async (input: JwtInspectInput): Promise<JwtInspectResu
     } catch { /* malformed token — skip */ }
   }
 
-  const path = join(input.outputRoot, "jwt_analysis.json");
-  const body = JSON.stringify({ tokens: analyses.length, analyses }, null, 2);
-  await writeFile(path, body);
-  return { tokens: analyses.length, analyses, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "jwt_analysis.json", { tokens: analyses.length, analyses });
+  return { tokens: analyses.length, analyses, artifacts: [artifact] };
 };

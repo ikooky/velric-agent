@@ -1,6 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
 
 /** HTTP verb/ACL matrix: cross GET/POST/PUT/DELETE/PATCH/OPTIONS against
  *  protected endpoints to find verb-level ACL gaps (GET blocked but PUT
@@ -33,7 +32,6 @@ const VERBS = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"] as const;
 const MUTATING_VERBS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
 
 export const probeVerbMatrix = async (input: VerbMatrixInput): Promise<VerbMatrixResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
 
   const urls = input.urls.slice(0, input.maxUrls ?? 15);
@@ -56,8 +54,6 @@ export const probeVerbMatrix = async (input: VerbMatrixInput): Promise<VerbMatri
     }
   }
 
-  const body = JSON.stringify({ probed: urls.length, matrix, verbGaps }, null, 2);
-  const path = join(input.outputRoot, "verb_matrix.json");
-  await writeFile(path, body, "utf8");
-  return { probed: urls.length, matrix, verbGaps, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "verb_matrix.json", { probed: urls.length, matrix, verbGaps });
+  return { probed: urls.length, matrix, verbGaps, artifacts: [artifact] };
 };

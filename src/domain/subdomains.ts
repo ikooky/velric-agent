@@ -1,4 +1,5 @@
 import { request, type FetchResult } from "../core/http.js";
+import { writeArtifact } from "../core/artifacts.js";
 import { resolveWith, type ResolveResult } from "./dnsResolve.js";
 import { randomUUID } from "node:crypto";
 
@@ -28,7 +29,6 @@ export interface SubdomainResult {
   readonly artifacts: { path: string; bytes: number }[];
 }
 
-import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 /** High-frequency subdomain prefixes worth resolving even without CT logs. */
@@ -128,7 +128,6 @@ export const discoverSubdomains = async (
 ): Promise<SubdomainResult> => {
   const domain = input.domain.replace(/^\*\*\./, "").replace(/^\*\./, "").trim().toLowerCase();
   if (!validDiscoveryHost(domain)) throw new Error("invalid discovery domain");
-  await mkdir(input.outputRoot, { recursive: true });
 
   // 1) Certificate transparency
   const crtSh = [...new Set((await crtShQuery(domain, input.timeoutMs, input.proxy)).map(h => h.replace(/^\*\./, "").toLowerCase()).filter(h => validDiscoveryHost(h) && (h === domain || h.endsWith(`.${domain}`))))];
@@ -184,9 +183,7 @@ export const discoverSubdomains = async (
   //    service fingerprint table + NXDOMAIN-friendly indicators.
   const takeovers = detectTakeovers(cnameChain, total);
 
-  const path = join(input.outputRoot, "subdomains.txt");
-  const body = total.join("\n");
-  await writeFile(path, body);
+  const artifact = await writeArtifact(input.outputRoot, "subdomains.txt", total.join("\n"));
   return {
     domain,
     crtSh: crtSh.sort(),
@@ -195,7 +192,7 @@ export const discoverSubdomains = async (
     wildcardDns: wildcard.detected,
     takeovers,
     total,
-    artifacts: [{ path, bytes: Buffer.byteLength(body) }],
+    artifacts: [artifact],
   };
 };
 

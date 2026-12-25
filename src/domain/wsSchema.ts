@@ -1,5 +1,5 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { writeJson } from "../core/artifacts.js";
+import { readFile } from "node:fs/promises";
 
 /** WebSocket message schema extraction: parse recorded JSON frames
  *  (runtime_api.json → wsFrames) into per-endpoint field tables — the
@@ -55,7 +55,6 @@ const flatten = (v: unknown, prefix: string, out: Map<string, { types: Set<strin
 };
 
 export const extractWsSchema = async (input: WsSchemaInput): Promise<WsSchemaResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   let frames: { url: string; dir: string; data: string }[] = [];
   try {
     const rt = JSON.parse(await readFile(input.runtimeFile, "utf8")) as { wsFrames?: { url: string; dir: string; data: string }[] };
@@ -100,8 +99,6 @@ export const extractWsSchema = async (input: WsSchemaInput): Promise<WsSchemaRes
     });
   }
 
-  const path = join(input.outputRoot, "ws_schema.json");
-  const body = JSON.stringify({ endpoints: schemas.length, framesParsed: parsed, schemas }, null, 2);
-  await writeFile(path, body);
-  return { endpoints: schemas.length, framesParsed: parsed, schemas, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "ws_schema.json", { endpoints: schemas.length, framesParsed: parsed, schemas });
+  return { endpoints: schemas.length, framesParsed: parsed, schemas, artifacts: [artifact] };
 };

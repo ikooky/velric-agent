@@ -1,6 +1,5 @@
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { writeArtifact, writeJson } from "../core/artifacts.js";
 import { buildClientSchema, printSchema, parse, getIntrospectionQuery } from "graphql";
 
 /** GraphQL deep introspection: full query (then minimal fallback for
@@ -37,7 +36,6 @@ const post = async (endpoint: string, query: string, opts: { headers?: Record<st
 };
 
 export const probeGraphqlDeep = async (input: GraphqlDeepInput): Promise<GraphqlDeepResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs };
 
   let introspected = false;
@@ -103,16 +101,16 @@ export const probeGraphqlDeep = async (input: GraphqlDeepInput): Promise<Graphql
     } catch { /* no previous file */ }
   }
 
-  const schemaPath = join(input.outputRoot, "graphql_schema.txt");
+  const artifacts: GraphqlDeepResult["artifacts"] = [];
+  if (sdl) artifacts.push(await writeArtifact(input.outputRoot, "graphql_schema.txt", sdl));
   const result: GraphqlDeepResult = {
     endpoint: input.endpoint,
     introspected, method,
     typeCount, queryCount, mutationCount, subscriptionCount,
     diff,
-    artifacts: sdl ? [{ path: schemaPath, bytes: Buffer.byteLength(sdl) }] : [],
+    artifacts,
   };
-  const body = JSON.stringify({ ...result, sdl: sdl.slice(0, 20000) }, null, 2);
-  await writeFile(join(input.outputRoot, "graphql_deep.json"), body);
-  if (sdl) await writeFile(schemaPath, sdl);
+  // The report itself is an artifact too (it was written but never listed before).
+  artifacts.push(await writeJson(input.outputRoot, "graphql_deep.json", { ...result, sdl: sdl.slice(0, 20000) }));
   return result;
 };

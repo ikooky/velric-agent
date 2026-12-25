@@ -1,5 +1,6 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { normalizeBody, tokenSimilarity } from "../core/text.js";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -188,7 +189,6 @@ const loadBlob = async (recordRoot: string, hash: string | null): Promise<string
 };
 
 export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
 
   const lines = (await readFile(join(input.recordRoot, "traffic.ndjson"), "utf8")).split("\n").filter(Boolean);
   const all: RecordedExchange[] = [];
@@ -412,9 +412,7 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
   const bypassed = cells.filter((c) => c.verdict === "bypassed");
   const enforced = cells.filter((c) => c.verdict === "enforced");
   const unknown = cells.filter((c) => c.verdict === "unknown");
-  const bodyStr = JSON.stringify({ replayed: exchanges.length, cells, bypassed, enforced, unknown }, null, 2);
-  const path = join(input.outputRoot, "authz_replay.json");
-  await writeFile(path, bodyStr, "utf8");
-  return { replayed: exchanges.length, cells, bypassed, enforced, unknown, artifacts: [{ path, bytes: Buffer.byteLength(bodyStr) }] };
+  const artifact = await writeJson(input.outputRoot, "authz_replay.json", { replayed: exchanges.length, cells, bypassed, enforced, unknown });
+  return { replayed: exchanges.length, cells, bypassed, enforced, unknown, artifacts: [artifact] };
 };
 

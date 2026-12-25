@@ -1,6 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
 
 /** Minimal template-based matcher engine (pure JS):
  *  each template declares target paths + match conditions (status / word /
@@ -125,7 +124,6 @@ const BUILTIN_TEMPLATES: readonly NucleiTemplate[] = [
 
 export const runNucleiLite = async (input: NucleiLiteInput): Promise<NucleiLiteResult> => {
   const base = input.baseUrl.replace(/\/$/, "");
-  await mkdir(input.outputRoot, { recursive: true });
   const templates = input.templates ?? BUILTIN_TEMPLATES;
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000 };
   const matched: NucleiLiteResult["matched"] = [];
@@ -172,9 +170,7 @@ export const runNucleiLite = async (input: NucleiLiteInput): Promise<NucleiLiteR
   await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
 
   const result: NucleiLiteResult = { baseUrl: base, scanned, matched, artifacts: [] };
-  const body = JSON.stringify(result, null, 2);
-  const path = join(input.outputRoot, "nuclei_lite.json");
-  await writeFile(path, body);
-  result.artifacts.push({ path, bytes: Buffer.byteLength(body) });
+  const artifact = await writeJson(input.outputRoot, "nuclei_lite.json", result);
+  result.artifacts.push(artifact);
   return result;
 };

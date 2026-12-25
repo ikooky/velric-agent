@@ -1,4 +1,5 @@
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { writeJson } from "../core/artifacts.js";
+import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { request as undiciRequest } from "undici";
@@ -194,7 +195,6 @@ const interpret = (field: string, status: number, body: string): { errors?: stri
 };
 
 export const probeGraphqlAuthz = async (input: GraphqlAuthzInput): Promise<GraphqlAuthzResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const schema = await loadSchema(input.schemaFile);
   const maxFields = input.maxFields ?? 40;
   const queryType = schema.getQueryType();
@@ -263,8 +263,6 @@ export const probeGraphqlAuthz = async (input: GraphqlAuthzInput): Promise<Graph
     .map((a) => ({ op: `${a.kind}:${a.field}`, danger: a.kind === "mutation" && DANGER_RE.test(a.field) ? "high" : a.kind === "mutation" ? "medium" : "info" }));
   const unauthed = ranked.map((r) => r.op);
 
-  const bodyStr = JSON.stringify({ probed: considered, anonymous, lowPriv, skipped, unauthed, unauthedRanked: ranked }, null, 2);
-  const path = join(input.outputRoot, "graphql_authz.json");
-  await writeFile(path, bodyStr, "utf8");
-  return { probed: considered, anonymous, lowPriv, unauthed, skipped, artifacts: [{ path, bytes: Buffer.byteLength(bodyStr) }] };
+  const artifact = await writeJson(input.outputRoot, "graphql_authz.json", { probed: considered, anonymous, lowPriv, skipped, unauthed, unauthedRanked: ranked });
+  return { probed: considered, anonymous, lowPriv, unauthed, skipped, artifacts: [artifact] };
 };

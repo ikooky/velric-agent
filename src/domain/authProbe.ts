@@ -1,3 +1,4 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -33,7 +34,6 @@ const fingerprintResponse = (r: { status: number; bytes: number; body: string })
   `${r.status}:${r.bytes > 0 ? Math.round(Math.log2(r.bytes + 1)) : 0}:${(r.body.match(/"(?:code|message|error|msg)"\s*:\s*"?[^",}]{0,20}/) ?? [""])[0]}`;
 
 export const probeAuth = async (input: AuthProbeInput): Promise<AuthProbeResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const raw = (await readFile(input.endpointsFile, "utf8"))
     .split("\n").map((l) => l.trim())
     .filter((l) => l && !l.startsWith("//") && !l.startsWith("#"))
@@ -111,19 +111,17 @@ export const probeAuth = async (input: AuthProbeInput): Promise<AuthProbeResult>
   const [dominantStatus, dominantCount] = [...statusTally.entries()].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
   const edgeBlocked = total >= 4 && dominantCount / total >= 0.8 && (dominantStatus === 403 || dominantStatus === 429);
 
-  const body = JSON.stringify({
+  const artifact = await writeJson(input.outputRoot, "auth_surface.json", {
     probed: total,
     edgeBlocked,
     anonymous: anonymous.sort((a, b) => a.url.localeCompare(b.url)),
     authRequired: authRequired.sort((a, b) => a.url.localeCompare(b.url)),
     ambiguous: ambiguous.sort((a, b) => a.url.localeCompare(b.url)),
-  }, null, 2);
-  const path = join(input.outputRoot, "auth_surface.json");
-  await writeFile(path, body);
+  });
   return {
     probed: total,
     anonymous, authRequired, ambiguous, edgeBlocked,
-    artifacts: [{ path, bytes: Buffer.byteLength(body) }],
+    artifacts: [artifact],
   };
 };
 
@@ -196,8 +194,6 @@ export const prescreenIdor = async (input: IdorInput): Promise<IdorResult> => {
     }
   }
 
-  const path = join(input.outputRoot, "idor_prescreen.json");
-  const body = JSON.stringify({ screened: targets.length, candidates }, null, 2);
-  await writeFile(path, body);
-  return { screened: targets.length, candidates, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "idor_prescreen.json", { screened: targets.length, candidates });
+  return { screened: targets.length, candidates, artifacts: [artifact] };
 };

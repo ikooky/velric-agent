@@ -1,4 +1,6 @@
-import { readFile, writeFile, mkdir, stat as statFile } from "node:fs/promises";
+import { writeJson } from "../core/artifacts.js";
+import { stat as statFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { createRequire } from "node:module";
 
@@ -31,7 +33,6 @@ interface SqlDb {
 }
 
 export const readSqlite = async (input: SqliteReadInput): Promise<SqliteReadResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const result = { file: input.file, opened: false, tables: [] as { name: string; rows: number; columns: string[] }[], sensitive: [] as { table: string; why: string; sample: string[] }[], artifacts: [] as { path: string; bytes: number }[] };
 
   let db: SqlDb;
@@ -49,10 +50,8 @@ export const readSqlite = async (input: SqliteReadInput): Promise<SqliteReadResu
     const buf = await readFile(input.file);
     db = new SQL.Database(buf);
   } catch {
-    const body = JSON.stringify(result, null, 2);
-    const path = join(input.outputRoot, "sqlite_read.json");
-    await writeFile(path, body);
-    return { ...result, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+    const artifact = await writeJson(input.outputRoot, "sqlite_read.json", result);
+    return { ...result, artifacts: [artifact] };
   }
 
   result.opened = true;
@@ -89,8 +88,6 @@ export const readSqlite = async (input: SqliteReadInput): Promise<SqliteReadResu
   }
   db.close();
 
-  const body = JSON.stringify(result, null, 2);
-  const path = join(input.outputRoot, "sqlite_read.json");
-  await writeFile(path, body);
-  return { ...result, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "sqlite_read.json", result);
+  return { ...result, artifacts: [artifact] };
 };

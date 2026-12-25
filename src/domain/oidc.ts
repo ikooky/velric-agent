@@ -1,5 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 /** OAuth2/OIDC/SAML configuration discovery and weakness checks: standard
@@ -33,7 +33,6 @@ const WELL_KNOWN: { kind: "oidc" | "oauth" | "saml"; path: string }[] = [
 
 export const probeOidc = async (input: OidcProbeInput): Promise<OidcProbeResult> => {
   const base = input.baseUrl.replace(/\/$/, "");
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000 };
   const found: OidcProbeResult["found"] = [];
   const findings: OidcProbeResult["findings"] = [];
@@ -76,10 +75,7 @@ export const probeOidc = async (input: OidcProbeInput): Promise<OidcProbeResult>
 
   const result: OidcProbeResult = { baseUrl: base, found, findings, artifacts: [] };
   if (found.length > 0 || findings.length > 0) {
-    const path = join(input.outputRoot, "oidc_probe.json");
-    const body = JSON.stringify(result, null, 2);
-    await writeFile(path, body);
-    result.artifacts.push({ path, bytes: Buffer.byteLength(body) });
+    result.artifacts.push(await writeJson(input.outputRoot, "oidc_probe.json", result));
   }
   return result;
 };

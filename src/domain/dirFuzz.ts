@@ -2,7 +2,6 @@ import { type FetchResult, request } from "../core/http.js";
 import { discoveryOrigin, discoveryUrl, discoverySignature, stableDiscoverySignatures } from "./pathProbe.js";
 import { readFile } from "node:fs/promises";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
-import { join } from "node:path";
 
 /** Wordlist-driven content discovery: FUZZ keyword
  *  substitution in path/param positions, auto-calibration against soft-404s

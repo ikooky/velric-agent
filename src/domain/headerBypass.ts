@@ -1,6 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
 
 /** Auth-header bypass family: route-override headers (X-Original-URL /
  *  X-Rewrite-URL — classic ASP.NET frontend-router bypass), internal-IP
@@ -57,7 +56,6 @@ const TECHNIQUES: { name: string; headers: Record<string, string> }[] = [
 ];
 
 export const probeHeaderBypass = async (input: HeaderBypassInput): Promise<HeaderBypassResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, identity: { kind: "cookie", value: input.cookie } as const };
 
   const urls = input.urls.slice(0, input.maxUrls ?? 20);
@@ -98,8 +96,6 @@ export const probeHeaderBypass = async (input: HeaderBypassInput): Promise<Heade
     }
   }
 
-  const body = JSON.stringify({ probed: urls.length, attempts, bypasses }, null, 2);
-  const path = join(input.outputRoot, "header_bypass.json");
-  await writeFile(path, body, "utf8");
-  return { probed: urls.length, attempts, bypasses, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "header_bypass.json", { probed: urls.length, attempts, bypasses });
+  return { probed: urls.length, attempts, bypasses, artifacts: [artifact] };
 };

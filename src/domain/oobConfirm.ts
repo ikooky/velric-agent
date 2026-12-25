@@ -1,7 +1,6 @@
+import { writeJson } from "../core/artifacts.js";
 import { generateKeyPairSync, randomBytes, privateDecrypt, constants as cryptoConstants } from "node:crypto";
 import { createDecipheriv } from "node:crypto";
-import { writeFile, mkdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { request, type FetchResult } from "../core/http.js";
 
 /** Out-of-band callback confirmation (interactsh protocol): registers an
@@ -168,7 +167,6 @@ export interface OobProbeResult {
 }
 
 export const probeOob = async (input: OobProbeInput): Promise<OobProbeResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const client = await createOobSession();
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000 };
 
@@ -242,9 +240,7 @@ export const probeOob = async (input: OobProbeInput): Promise<OobProbeResult> =>
     if (hit) confirmed.push({ payload: f.payload, param: f.param, interaction: hit });
   }
 
-  const outBody = JSON.stringify({ fired: fired.length, interactions: [...seen.values()], confirmed }, null, 2);
-  const path = join(input.outputRoot, "oob_probe.json");
-  await writeFile(path, outBody, "utf8");
-  return { fired: fired.length, interactions: [...seen.values()], confirmed, artifacts: [{ path, bytes: Buffer.byteLength(outBody) }] };
+  const artifact = await writeJson(input.outputRoot, "oob_probe.json", { fired: fired.length, interactions: [...seen.values()], confirmed });
+  return { fired: fired.length, interactions: [...seen.values()], confirmed, artifacts: [artifact] };
 };
 

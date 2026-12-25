@@ -1,6 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
 
 /** CORS misconfiguration probe: Origin variants (evil / reflected / null),
  *  deterministic ACAO/ACAC combination detection. */
@@ -58,7 +57,6 @@ const sameHost = (acao: string, origin: string): boolean => {
 
 export const probeCors = async (input: CorsProbeInput): Promise<CorsProbeResult> => {
   const base = input.baseUrl.startsWith("http") ? input.baseUrl : `https://${input.baseUrl}`;
-  await mkdir(input.outputRoot, { recursive: true });
   const origins = input.origins ?? [...DEFAULT_CORS_ORIGINS.slice(0, 1), suffixReflectionOrigin(base), ...DEFAULT_CORS_ORIGINS.slice(1)];
 
   const results: CorsProbeResult["results"] = [];
@@ -98,8 +96,6 @@ export const probeCors = async (input: CorsProbeInput): Promise<CorsProbeResult>
     (r.verdict === "reflect" && r.acac) ||
     (r.verdict === "null" && r.acac),
   );
-  const path = join(input.outputRoot, "cors_probe.json");
-  const body = JSON.stringify({ baseUrl: base, results, misconfigured }, null, 2);
-  await writeFile(path, body);
-  return { baseUrl: base, results, misconfigured, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "cors_probe.json", { baseUrl: base, results, misconfigured });
+  return { baseUrl: base, results, misconfigured, artifacts: [artifact] };
 };

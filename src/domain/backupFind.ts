@@ -1,6 +1,5 @@
 import { request, type FetchResult } from "../core/http.js";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
-import { join } from "node:path";
 
 /** Backup-file discovery (Wapiti mod_backup-style): probes common backup
  *  suffixes and sibling-dump names for a KNOWN live path — index.php ->

@@ -1,6 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
 
 /** WAF/CDN identification (header fingerprint library) + HTTP method
  *  enumeration (OPTIONS/Allow + PUT/TRACE probes) + cookie security audit
@@ -76,7 +75,6 @@ const parseSetCookie = (sc: string): { name: string; secure: boolean; httpOnly: 
 
 export const fingerprint = async (input: FingerprintInput): Promise<FingerprintResult> => {
   const base = input.baseUrl.startsWith("http") ? input.baseUrl : `https://${input.baseUrl}`;
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, signal: input.signal, rejectUnauthorized: input.rejectUnauthorized, identity: { kind: "cookie", value: input.cookie } as const };
 
   const r = await request(base, opts);
@@ -157,8 +155,6 @@ export const fingerprint = async (input: FingerprintInput): Promise<FingerprintR
   }
 
   const result = { baseUrl: base, waf: [...new Set(waf)], methods: { allowed, putWorks, traceWorks, putOutcome: !input.activeProbe ? "skipped" as const : putProbe.status === 0 ? "inconclusive" as const : putWorks ? "accepted" as const : "rejected" as const, traceOutcome: traceProbe.complete === false || traceProbe.status === 0 ? "inconclusive" as const : traceWorks ? "accepted" as const : "rejected" as const }, cookies, techHeaders, securityHeaders, missingHeaders, cspFindings, tls };
-  const path = join(input.outputRoot, "fingerprint.json");
-  const body = JSON.stringify(result, null, 2);
-  await writeFile(path, body);
-  return { ...result, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "fingerprint.json", result);
+  return { ...result, artifacts: [artifact] };
 };

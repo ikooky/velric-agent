@@ -1,5 +1,4 @@
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { writeJson } from "../core/artifacts.js";
 
 /** Binary WS-frame protobuf heuristic decoder: walks varint/tag pairs
  *  (wire types 0-5) and reconstructs a field-number → type table. Works
@@ -44,7 +43,6 @@ const readVarint = (buf: Buffer, pos: number): { value: number; newPos: number }
 };
 
 export const decodeProtoHeuristic = async (input: ProtoDecodeInput): Promise<ProtoDecodeResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const buf = input.encoding === "base64" || input.encoding === undefined
     ? Buffer.from(input.data, "base64")
     : Buffer.from(input.data, "hex");
@@ -90,9 +88,7 @@ export const decodeProtoHeuristic = async (input: ProtoDecodeInput): Promise<Pro
     totalBytes: buf.length,
     artifacts: [],
   };
-  const body = JSON.stringify(result, null, 2);
-  const path = join(input.outputRoot, "proto_decode.json");
-  await writeFile(path, body);
-  result.artifacts.push({ path, bytes: Buffer.byteLength(body) });
+  const artifact = await writeJson(input.outputRoot, "proto_decode.json", result);
+  result.artifacts.push(artifact);
   return result;
 };

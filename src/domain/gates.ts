@@ -1,5 +1,5 @@
-import { readFile, readdir } from "node:fs/promises";
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeJson } from "../core/artifacts.js";
+import { readFile,readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type * as ESTree from "estree";
 import { parseJavaScript, walkAst } from "./rename.js";
@@ -224,7 +224,6 @@ const scanFile = (file: string, text: string): FileScan | null => {
 };
 
 export const analyzeGates = async (input: { jsDir: string; outputRoot: string }): Promise<GateFindings> => {
-  await mkdir(input.outputRoot, { recursive: true });
   let files: FileText[] = [];
   try {
     const names = (await readdir(input.jsDir)).filter((n) => n.endsWith(".js")).slice(0, 400);
@@ -320,6 +319,6 @@ export const analyzeGates = async (input: { jsDir: string; outputRoot: string })
     storageCandidates,
     evidence,
   };
-  await writeFile(join(input.outputRoot, "gates_report.json"), JSON.stringify(result, null, 2));
+  await writeJson(input.outputRoot, "gates_report.json", result);
   return result;
 };

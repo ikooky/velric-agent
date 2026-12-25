@@ -1,5 +1,6 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /** Role-differential matrix: N roles (cookies) × permission endpoints ×
@@ -66,7 +67,6 @@ const readJsonIf = async <T,>(p: string): Promise<T | undefined> => {
 import { flatCodes, type PermTreeNode } from "./permTree.js";
 
 export const probeRoleMatrix = async (input: RoleMatrixInput): Promise<RoleMatrixResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
 
   // Endpoint candidates, two sources:
   // 1) gates_report.json contentGate.permissionApiPaths (analyzeGates output)
@@ -200,8 +200,6 @@ export const probeRoleMatrix = async (input: RoleMatrixInput): Promise<RoleMatri
     }
   }
 
-  const body = JSON.stringify({ probed: endpoints.length, matrix, accessByEndpoint, escalations, violations: [...violations, ...escalations], ...(treeCodes.length ? { permissionCodes: treeCodes } : {}) }, null, 2);
-  const path = join(input.outputRoot, "role_matrix.json");
-  await writeFile(path, body);
-  return { probed: endpoints.length, matrix, accessByEndpoint, escalations, violations: [...violations, ...escalations], ...(treeCodes.length ? { permissionCodes: treeCodes } : {}), artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "role_matrix.json", { probed: endpoints.length, matrix, accessByEndpoint, escalations, violations: [...violations, ...escalations], ...(treeCodes.length ? { permissionCodes: treeCodes } : {}) });
+  return { probed: endpoints.length, matrix, accessByEndpoint, escalations, violations: [...violations, ...escalations], ...(treeCodes.length ? { permissionCodes: treeCodes } : {}), artifacts: [artifact] };
 };

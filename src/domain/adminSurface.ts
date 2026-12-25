@@ -1,6 +1,5 @@
+import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { discoveryOrigin, discoverySignature, stableDiscoverySignatures } from "./pathProbe.js";
 
@@ -109,7 +108,6 @@ const surfaceEvidence = (kind: string, body: string): string | undefined => {
 
 
 export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<AdminSurfaceResult> => {
-  await mkdir(input.outputRoot, { recursive: true });
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
   const base = discoveryOrigin(input.baseUrl);
 
@@ -155,8 +153,6 @@ export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<Admin
     }
   }
 
-  const body = JSON.stringify({ probed, found, candidates }, null, 2);
-  const path = join(input.outputRoot, "admin_surface.json");
-  await writeFile(path, body, "utf8");
-  return { probed, found, candidates, artifacts: [{ path, bytes: Buffer.byteLength(body) }] };
+  const artifact = await writeJson(input.outputRoot, "admin_surface.json", { probed, found, candidates });
+  return { probed, found, candidates, artifacts: [artifact] };
 };
