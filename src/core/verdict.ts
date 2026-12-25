@@ -34,8 +34,9 @@ export interface JudgeOptions {
   readonly loginMarkers?: RegExp;
 }
 
-/** Login / auth-wall content markers (page-level, no redirect). */
-export const LOGIN_MARKERS = /(sign[\s-]?in|log[\s-]?in|login|unauthori[sz]ed|forbidden|access[- ]?denied|password required|please (?:login|authenticate))/i;
+/** Login / auth-wall content markers (page-level, no redirect). The login words must start a
+ *  word: "/usr/sbin/nologin" in a passwd file is a shell path, not a login wall. */
+export const LOGIN_MARKERS = /(?<![a-z])(?:sign[\s-]?in|log[\s-]?in|login)|unauthori[sz]ed|forbidden|access[- ]?denied|password required|please (?:login|authenticate)/i;
 
 /** WAF block signatures: (server header, body marker). Either may be absent. */
 export const WAF_SIGNATURES: readonly { readonly name: string; readonly header: RegExp; readonly body?: RegExp }[] = [

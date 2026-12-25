@@ -1,5 +1,7 @@
-import { request, type FetchResult } from "../core/http.js";
-import { writeArtifact } from "../core/artifacts.js";
+import { writeArtifact, writeJson } from "../core/artifacts.js";
+import { softBaseline } from "../core/baseline.js";
+import { request } from "../core/http.js";
+import { judge } from "../core/verdict.js";
 
 /** Open redirect + path traversal surface: redirect parameter differential
  *  (Location header analysis, scheme/host escape) + traversal encoding
@@ -47,6 +49,8 @@ export interface RtResult {
 
 const REDIRECT_PARAMS = ["url", "redirect", "redirect_uri", "redirect_url", "return", "returnUrl", "returnTo", "return_to", "next", "continue", "dest", "destination", "goto", "gotoUrl", "target", "rurl", "forward", "callback", "callbackUrl", "out", "link", "u", "window", "windowName", "data", "reference", "site", "html", "val", "validate", "domain", "callback", "file", "dir", "path"];
 const CANARY_HOST = "redirect-probe.example";
+/** Content signatures of a successful file read (passwd rows, package manifests, env shebangs). Module rule. */
+const FILE_CONTENT = /root:[x*!]?:0:0:|daemon:.*:\/usr\/sbin\/nolist|bin:.*:\/bin\/|www-data:|"dependencies"|"main":|"scripts"|Congratulations[^<]{0,40}(?:egg|challenge)|"#!\/usr\/bin\/env/i;
 
 export const probeRedirectTraversal = async (input: RtInput): Promise<RtResult> => {
   const params = input.params ?? REDIRECT_PARAMS;
@@ -78,6 +82,7 @@ export const probeRedirectTraversal = async (input: RtInput): Promise<RtResult> 
     { name: "encoded-dot", value: "package%2Ejson" },
     { name: "double-null", value: "package.json%252500.md" },
   ];
+  const opts = { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const };
   const redirectCases: RedirectCase[] = [];
   const redirectFindings: RedirectCase[] = [];
   const traversalCases: TraversalCase[] = [];
@@ -88,7 +93,7 @@ export const probeRedirectTraversal = async (input: RtInput): Promise<RtResult> 
       u.searchParams.set(p, pl.value);
       let rc: RedirectCase;
       try {
-        const r = await request(u.toString(), { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
+        const r = await request(u.toString(), opts);
         const loc = r.headers["location"] ?? r.headers["Location"];
         if (r.status >= 300 && r.status < 400 && loc) {
           let verdict: RedirectCase["verdict"] = "redirects-internal";
@@ -107,27 +112,25 @@ export const probeRedirectTraversal = async (input: RtInput): Promise<RtResult> 
     travTargets.push({ param: "(path)", make: enc => input.baseUrl.replace(/\/$/, "") + "/" + enc });
   }
   for (const p of travParams.length > 0 ? travParams : ["file", "path", "doc"]) travTargets.push({ param: p, make: enc => { const u = new URL(input.baseUrl); u.searchParams.set(p, enc); return u.toString(); } });
+  // soft-404 校准 (core/baseline + core/verdict): 先判定响应是不是"内容"(非错误页/登录墙/SPA壳/校准出的 fallback),
+  // 文件特征只在内容上计数。取代原先"出现频率最高的长度 = fallback"的投票。
+  const soft = await softBaseline(input.baseUrl, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, headers: input.headers, identity: opts.identity });
   for (const t of travTargets) {
     for (const enc of traversalEncodings) {
       const u = t.make(enc.value);
       try {
-        const r = await request(u, { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
-        const body = r.body;
-        const etcdLike = /root:[x*!]?:0:0:|daemon:.*:\/usr\/sbin\/nolist|bin:.*:\/bin\/|www-data:|"dependencies"|"main":|"scripts"|Congratulations[^<]{0,40}(?:egg|challenge)|"#!\/usr\/bin\/env/i.test(body);
+        const r = await request(u, opts);
+        const j = judge({ soft }, { ...r, url: u }, { requestedPath: new URL(input.baseUrl).pathname });
+        const etcdLike = j.kind === "hit" && FILE_CONTENT.test(r.body);
         const tc: TraversalCase = { url: u.slice(0, 180), param: t.param, encoding: enc.name, payload: enc.value, status: r.status, length: r.bytes, etcdLike };
         traversalCases.push(tc);
         if (etcdLike) traversalFindings.push(tc);
       } catch { /* network */ }
     }
   }
-  // soft-404校准: 出现频率最高的响应长度 = SPA fallback, 排除
-  const lenCounts = new Map<number, number>();
-  for (const c of traversalCases) lenCounts.set(c.length, (lenCounts.get(c.length) ?? 0) + 1);
-  const fallbackLen = [...lenCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const filtered = fallbackLen === undefined ? traversalCases : traversalCases.filter(c => c.length !== fallbackLen || c.etcdLike);
   const artifacts = [
-    await writeArtifact(input.outputRoot, "redirect_cases.json", JSON.stringify(redirectCases, null, 2)),
-    await writeArtifact(input.outputRoot, "traversal_cases.json", JSON.stringify({ fallbackLength: fallbackLen, probed: traversalCases.length, effective: filtered.length, cases: traversalCases }, null, 2)),
+    await writeJson(input.outputRoot, "redirect_cases.json", redirectCases),
+    await writeJson(input.outputRoot, "traversal_cases.json", { fallbackLength: soft?.bytes ?? null, probed: traversalCases.length, effective: traversalFindings.length, cases: traversalCases }),
     await writeArtifact(input.outputRoot, "redirect_traversal_findings.md", [
       "# Open redirect / path traversal",
       "",
