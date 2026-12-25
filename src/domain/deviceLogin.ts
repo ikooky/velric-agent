@@ -42,6 +42,8 @@ export interface DeviceLoginResult {
 
 const FIELDS = ["devId", "deviceId", "device_id", "uuid", "udid", "did"];
 const TOKEN_KEYS = new Set(["token", "accessToken", "access_token", "sessionToken", "sessionId", "jwt", "webToken"]);
+/** Keys that merely TALK about a token (error / refresh / expiry) are not a session. */
+const TOKEN_NEGATIVE = /invalid|error|expired|expir|refresh|revoke|blacklist/i;
 
 const findToken = (body: string): { field: string; prefix: string } | null => {
   try {
@@ -49,7 +51,7 @@ const findToken = (body: string): { field: string; prefix: string } | null => {
       if (!o || typeof o !== "object") return null;
       if (Array.isArray(o)) { for (const x of o) { const r = walk(x); if (r) return r; } return null; }
       for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
-        if (typeof v === "string" && v.length > 20 && (TOKEN_KEYS.has(k) || /token/i.test(k))) return { field: k, prefix: v.slice(0, 16) };
+        if (typeof v === "string" && v.length > 20 && !TOKEN_NEGATIVE.test(k) && (TOKEN_KEYS.has(k) || /token/i.test(k))) return { field: k, prefix: v.slice(0, 16) };
         const nested = walk(v);
         if (nested) return nested;
       }
@@ -68,33 +70,33 @@ const post = (input: DeviceLoginInput, body: string, json: boolean): ReturnType<
 export const probeDeviceLogin = async (input: DeviceLoginInput): Promise<DeviceLoginResult> => {
   const working: DeviceLoginTry[] = [];
   const tries: DeviceLoginTry[] = [];
-  const attempt = async (field: string, body: string, json: boolean): Promise<DeviceLoginTry> => {
+  // `attempt` mints the id itself and records the SAME id it put on the wire,
+  // so the artifact's deviceId is the one the server actually saw.
+  const attempt = async (field: string, makeBody: (id: string) => string, json: boolean): Promise<DeviceLoginTry> => {
     const id = randomUUID();
-    const r = await post(input, body, json);
+    const r = await post(input, makeBody(id), json);
     const tok = findToken(unwrapEnvelopeBody(r.body, input.cipherKey));
     const accepted = r.status >= 200 && r.status < 300 && tok !== null;
     const evidence = tok ? `token field "${tok.field}" (${tok.prefix}…)` : `${r.status} ${r.body.slice(0, 60)}`;
     return { field, deviceId: id, status: r.status, accepted, tokenField: tok?.field, tokenPrefix: tok?.prefix, evidence };
   };
 
-  if (input.bodyTemplate) {
-    tries.push(await attempt("template", input.bodyTemplate.replaceAll("{DEVICE}", randomUUID()), input.bodyTemplate.trim().startsWith("{")));
-  } else {
-    for (const field of FIELDS) {
-      const row = await attempt(field, JSON.stringify({ [field]: randomUUID() }), true);
-      tries.push(row);
-      if (row.accepted) working.push(row);
-    }
+  const templated = input.bodyTemplate !== undefined;
+  const makeBody = (field: string) => (id: string): string => templated
+    ? input.bodyTemplate!.replaceAll("{DEVICE}", id)
+    : JSON.stringify({ [field]: id });
+  const fields = templated ? ["template"] : FIELDS;
+  for (const field of fields) {
+    const row = await attempt(field, makeBody(field), templated ? input.bodyTemplate!.trim().startsWith("{") : true);
+    tries.push(row);
+    if (row.accepted) working.push(row);
   }
-  if (input.bodyTemplate && tries[0]!.accepted) working.push(tries[0]!);
 
   // Second, independent id on the winning field proves unlimited minting.
   let unlimited = false;
   const win = working[0];
   if (win) {
-    const body = input.bodyTemplate
-      ? input.bodyTemplate.replaceAll("{DEVICE}", randomUUID())
-      : JSON.stringify({ [win.field]: randomUUID() });
+    const body = makeBody(win.field)(randomUUID());
     const r2 = await post(input, body, body.trim().startsWith("{"));
     unlimited = r2.status >= 200 && r2.status < 300 && findToken(unwrapEnvelopeBody(r2.body, input.cipherKey)) !== null;
   }

@@ -352,3 +352,103 @@ describe("output-root write boundary", () => {
     await expect(analyzeFlutter({ apkOrSo: so, outputRoot: "relative-out" })).rejects.toThrow(/absolute/);
   });
 });
+
+// —— Reviewer-found regressions (each one was a real bug that passed the suite above) ——
+describe("review regressions", () => {
+  it("device-login: the deviceId recorded in the artifact is the one actually sent on the wire", { timeout: 20000 }, async () => {
+    const sent = new Map<string, string>(); // id → field it arrived under
+    await mk(async (req, res) => {
+      const b = JSON.parse(await body(req)) as Record<string, string>;
+      for (const [k, v] of Object.entries(b)) if (typeof v === "string" && v.length > 10) sent.set(v, k);
+      const ok = typeof b.devId === "string";
+      res.writeHead(ok ? 200 : 400).end(JSON.stringify(ok ? { token: "t".repeat(40) } : { code: 400 }));
+    }, 18413);
+    const dir = await mkdtemp(join(tmpdir(), "dl4-"));
+    const { probeDeviceLogin } = await import("../src/domain/deviceLogin.js");
+    const r = await probeDeviceLogin({ url: "http://127.0.0.1:18413/login", outputRoot: join(dir, "o") });
+    expect(r.working.length).toBe(1);
+    // the artifact is the evidence: every recorded try must carry an id the server actually received
+    const { readFile } = await import("node:fs/promises");
+    const art = JSON.parse(await readFile(join(dir, "o", "device_login.json"), "utf8")) as { tries: { field: string; deviceId: string }[] };
+    expect(art.tries.length).toBe(6);
+    for (const t of art.tries) expect(sent.get(t.deviceId), `${t.field}: recorded id never sent`).toBe(t.field);
+    // and the accepted row's id arrived under the accepted field
+    expect(sent.get(r.working[0]!.deviceId)).toBe("devId");
+  });
+
+  it("device-login bodyTemplate: recorded id matches the {DEVICE} substitution actually sent", { timeout: 20000 }, async () => {
+    const sent = new Set<string>();
+    await mk(async (req, res) => {
+      sent.add(/"devId":"([^"]+)"/.exec(await body(req))?.[1] ?? "");
+      res.writeHead(200).end(JSON.stringify({ token: "t".repeat(40) }));
+    }, 18414);
+    const dir = await mkdtemp(join(tmpdir(), "dl5-"));
+    const { probeDeviceLogin } = await import("../src/domain/deviceLogin.js");
+    const r = await probeDeviceLogin({ url: "http://127.0.0.1:18414/login", outputRoot: join(dir, "o"), bodyTemplate: '{"devId":"{DEVICE}","channel":"android"}' });
+    expect(r.working[0] && sent.has(r.working[0].deviceId)).toBe(true);
+    expect(r.unlimited).toBe(true);
+  });
+
+  it("envelope-break CLI: --keys-file is honoured (was advertised but silently ignored)", { timeout: 20000 }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "eb3-"));
+    const env = join(dir, "env.json");
+    await writeFile(env, JSON.stringify({ code: 200, data: encrypt(ENV_KEY, JSON.stringify({ ok: 1 })) }));
+    const kf = join(dir, "keys.json");
+    await writeFile(kf, JSON.stringify(["wrong-aaaaaaaa", ENV_KEY]));
+    const { dispatch } = await import("../src/cli/index.js");
+    const captured: unknown[] = [];
+    const code = await dispatch("envelope-break", [env, join(dir, "o")], { "keys-file": kf }, (v) => captured.push(v));
+    expect(code).toBe(0);
+    expect((captured[0] as { cracked: boolean; keyUsed?: string }).cracked).toBe(true);
+    expect((captured[0] as { keyUsed?: string }).keyUsed).toBe(ENV_KEY);
+    // and with NO keys at all → usage error, not a silent "not cracked"
+    const code2 = await dispatch("envelope-break", [env, join(dir, "o2")], {}, () => {});
+    expect(code2).toBe(2);
+  });
+
+  it("envelope-break CLI: --keys-from-bundle harvests candidates from a JS file or directory", { timeout: 20000 }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "eb4-"));
+    const env = join(dir, "env.json");
+    await writeFile(env, JSON.stringify({ code: 200, data: encrypt(ENV_KEY, JSON.stringify({ ok: 1 })) }));
+    const { mkdir } = await import("node:fs/promises");
+    const jsDir = join(dir, "js");
+    await mkdir(jsDir);
+    await writeFile(join(jsDir, "app.js"), `class X{static interfaceKey="${ENV_KEY}"} var other="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz";`);
+    await writeFile(join(jsDir, "readme.txt"), "not js");
+    const { dispatch } = await import("../src/cli/index.js");
+    const captured: unknown[] = [];
+    const code = await dispatch("envelope-break", [env, join(dir, "o")], { "keys-from-bundle": jsDir }, (v) => captured.push(v));
+    expect(code).toBe(0);
+    expect((captured[0] as { keyUsed?: string }).keyUsed).toBe(ENV_KEY);
+  });
+
+  it("flutter-analyze CLI: a file with no recognisable strings exits 1, not 0", { timeout: 20000 }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "fa4-"));
+    const so = join(dir, "garbage.so");
+    await writeFile(so, Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.alloc(4096, 0x00)]));
+    const { dispatch } = await import("../src/cli/index.js");
+    expect(await dispatch("flutter-analyze", [so, join(dir, "o")], {}, () => {})).toBe(1);
+  });
+
+  it("flutter-analyze: the input size gate applies to a non-.apk file too (was only gated on extension)", { timeout: 20000 }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "fa5-"));
+    const big = join(dir, "huge.so");
+    // sparse file: 2 GiB logical size, no real data
+    const fh = await import("node:fs/promises").then((m) => m.open(big, "w"));
+    await fh.truncate(2 * 1024 * 1024 * 1024);
+    await fh.close();
+    const { analyzeFlutter } = await import("../src/domain/flutterAnalyze.js");
+    await expect(analyzeFlutter({ apkOrSo: big, outputRoot: join(dir, "o") })).rejects.toThrow(/too large/);
+  });
+});
+
+describe("token hunt negative keys", () => {
+  it("an error body carrying a long 'tokenInvalid' string is NOT a session", { timeout: 20000 }, async () => {
+    await mk((_req, res) => { res.writeHead(200).end(JSON.stringify({ code: 4001, tokenInvalid: "x".repeat(40), msg: "expired" })); }, 18415);
+    const dir = await mkdtemp(join(tmpdir(), "dl6-"));
+    const { probeDeviceLogin } = await import("../src/domain/deviceLogin.js");
+    const r = await probeDeviceLogin({ url: "http://127.0.0.1:18415/login", outputRoot: join(dir, "o") });
+    expect(r.working).toEqual([]);
+    expect(r.unlimited).toBe(false);
+  });
+});

@@ -26,7 +26,7 @@ export interface FlutterInput {
 }
 
 export interface FlutterFinding {
-  readonly kind: "domain" | "url" | "route" | "key" | "dart-class" | "version";
+  readonly kind: "domain" | "route" | "key" | "dart-class" | "version";
   readonly value: string;
   readonly where: string;
 }
@@ -49,8 +49,6 @@ const STATIC_KEY_RE = /(?:interfaceKey|imgKey|eventSignKey|signKey)\s*=\s*["']([
 const JWT_RE = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
 const DART_CLASS_RE = /package:([a-z0-9_]+)\/([a-zA-Z0-9_/.]+\.dart)/g;
 const VERSION_RE = /Dart version:\s*([\d.]+)|dart-lang[/\\]sdk@v?([\d.]+)/;
-
-const KEY_HINT = /(passw|secret|token|key|sign|credential)/i;
 
 const printableRuns = (buf: Buffer, minLen: number, cap: number): string[] => {
   const out: string[] = [];
@@ -77,10 +75,10 @@ const runTool = (cmd: string, args: string[]): Promise<{ ok: boolean; note: stri
 });
 
 export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult> => {
-  if (input.apkOrSo.endsWith(".apk")) {
-    const st = await stat(input.apkOrSo);
-    if (st.size > MAX_APK_BYTES) throw new Error(`APK too large (${st.size} bytes > ${MAX_APK_BYTES})`);
-  }
+  // Size gate applies to EVERY input (apk / so / no extension): the file is
+  // attacker-suppliable and is read whole into memory.
+  const st = await stat(input.apkOrSo);
+  if (st.size > MAX_APK_BYTES) throw new Error(`input too large (${st.size} bytes > ${MAX_APK_BYTES})`);
   const raw = await readFile(input.apkOrSo);
   const cap = input.maxStrings ?? 400_000;
   let libapp: Buffer | null = null;
@@ -99,7 +97,7 @@ export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult
     };
     libapp = pick("libapp");
     libflutter = pick("libflutter");
-  } else if (input.apkOrSo.endsWith(".so")) {
+  } else {
     libapp = raw;
   }
   if (!libapp) throw new Error("no libapp.so found in input");

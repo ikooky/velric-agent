@@ -160,6 +160,7 @@ export const ReverseHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const { analyzeFlutter } = await import("../../domain/flutterAnalyze.js");
   const r = await analyzeFlutter({ apkOrSo: src, outputRoot: dir, disassembler: typeof flags.disassembler === "string" ? flags.disassembler : undefined });
   out({ input: r.input, libappBytes: r.libappBytes, dartVersion: r.dartVersion, counts: r.counts, domains: r.findings.filter((f) => f.kind === "domain").slice(0, 30), routes: r.findings.filter((f) => f.kind === "route").slice(0, 40), keys: r.findings.filter((f) => f.kind === "key").slice(0, 10), disasm: r.disasm, artifacts: r.artifacts });
-  return 0;
+  // 0 = at least one domain/route/key finding; 1 = parsed but nothing recognisable.
+  return r.findings.some((f) => f.kind === "domain" || f.kind === "route" || f.kind === "key") ? 0 : 1;
   },
 };

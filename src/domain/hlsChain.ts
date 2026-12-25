@@ -101,7 +101,9 @@ export const extractHlsChain = async (input: HlsChainInput): Promise<HlsChainRes
   // one percent-encoded segment; the server decodes it, so the playlist's
   // logical location is the DECODED path — resolving "seg0.ts" against the
   // encoded URL would land one directory too high. Direct URLs are already
-  // logical.
+  // logical. Best-effort: a query-style gateway (`/gw?u={PATH}`) yields a
+  // nonsensical base, so relative URIs there fall back to the absolute form
+  // and the fetch reports whatever the server answers.
   let relBase = plUrl;
   if (!isDirect) {
     const prefix = gateway!.slice(0, Math.max(0, gateway!.indexOf("{PATH}")));
