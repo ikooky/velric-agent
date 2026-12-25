@@ -3,6 +3,7 @@ import { type FetchOptions, type FetchResult, request } from "../core/http.js";
 import { writeJson } from "../core/artifacts.js";
 import { normalizeHeaders, type RoleOverride } from "../core/credentials.js";
 import { judge, type Verdict } from "../core/verdict.js";
+import { differential, type RequestSpec } from "../strategies/differential.js";
 import { prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
 import { completeResponse, responseFingerprint, successfulResponse, stableResponses } from "./parameterVerification.js";
 
@@ -59,6 +60,15 @@ export const mineHiddenParams=async(input:HiddenParamInput):Promise<HiddenParamR
     const art=await writeJson(input.outputRoot,"hidden_params.json",value);return {...value,artifacts:[art]};
   };
   if(!["GET","HEAD","OPTIONS"].includes(method)&&input.apply!==true)return finish("dry-run: non-read-only method requires apply=true");
+  const stamp=(u:URL):void=>{
+    // Same cache-buster name, different values: all request shapes have an equal noise source.
+    if(!u.searchParams.has("fcbz"))u.searchParams.set("fcbz",randomBytes(6).toString("hex"));
+    requests++;};
+  const buildSpec=(names:readonly string[]):RequestSpec=>{
+    const u=new URL(base.url); const h={...base.headers};
+    for(const name of names){if(where==="query")u.searchParams.set(name,"1");else if(where==="header")h[name.toLowerCase()]="1";else h.cookie=(h.cookie?h.cookie+"; ":"")+`${name}=1`;}
+    return{url:u.href,method,headers:h,body:base.body==null?undefined:Buffer.from(base.body as string|Uint8Array).toString("utf8")};};
+  const sendSpec=(_spec:RequestSpec,names:readonly string[]):RequestSpec=>{const spec=buildSpec(names);if(requests>=maxRequests)return spec;stamp(new URL(spec.url));if(names.length)probed++;return spec;};
   const send=async(names:readonly string[]):Promise<FetchResult|null>=>{
     if(requests>=maxRequests)return null;
     const u=new URL(base.url); const h={...base.headers};
@@ -99,12 +109,26 @@ export const mineHiddenParams=async(input:HiddenParamInput):Promise<HiddenParamR
   };
   const bucketSize=Math.max(1,Math.floor(input.bucketSize??1));
   const queue:string[][]=[];for(let i=0;i<candidates.length;i+=bucketSize)queue.push(candidates.slice(i,i+bucketSize));
+  // Each bucket is one engine call: one variant, no engine baseline (the pair above is the reference),
+  // the module's confirmation (control / again / junk / end) runs in the async oracle under `maySend`.
   while(queue.length&&requests<maxRequests){
-    const bucket=queue.shift()!;const r=await send(bucket);
-    if(!valid(r)){unknown.push({param:bucket.join(","),reason:"candidate response invalid"});continue;}
-    if(responseFingerprint(r)===baseline)continue;
-    if(bucket.length===1){await check(bucket[0]!,r);continue;}
-    const mid=Math.floor(bucket.length/2);queue.push(bucket.slice(0,mid),bucket.slice(mid));
+    const bucket=queue.shift()!;
+    const requested=queue.length;
+    const r=await differential({url:base.url,method,headers:base.headers,body:base.body==null?undefined:Buffer.from(base.body as string|Uint8Array).toString("utf8")},[{name:bucket.join(","),mutate:(spec)=>sendSpec(spec,bucket)}],{
+      outputRoot:input.outputRoot,artifactName:"hidden_params.json",proxy:input.proxy,timeoutMs:input.timeoutMs??8000,
+      baseline:{unchanged:false,soft:false},oracleOnAny:true,
+      maySend:()=>requests<maxRequests,
+      oracle:async({response})=>{
+        if(!valid(response)){unknown.push({param:bucket.join(","),reason:"candidate response invalid"});return{hit:false,data:{split:false}};}
+        if(responseFingerprint(response)===baseline)return{hit:false,data:{split:false}};
+        if(bucket.length===1){await check(bucket[0]!,response);return{hit:false,data:{split:false}};}
+        const mid=Math.floor(bucket.length/2);
+        return{hit:false,data:{split:true,halves:[bucket.slice(0,mid),bucket.slice(mid)]}};
+      },
+    });
+    const d=r.cases[0]?.data as{split:boolean;halves?:string[][]}|undefined;
+    if(d?.split)queue.push(...d.halves!);
+    void requested;
   }
   return finish(queue.length?"request budget exhausted; untested candidates remain":undefined);
 };
