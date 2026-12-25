@@ -1,7 +1,7 @@
 import { writeArtifact, writeJson } from "../core/artifacts.js";
-import { softBaseline } from "../core/baseline.js";
 import { request } from "../core/http.js";
-import { judge } from "../core/verdict.js";
+import { differential, type Variant } from "../strategies/differential.js";
+import { softBaseline } from "../core/baseline.js";
 
 /** Open redirect + path traversal surface: redirect parameter differential
  *  (Location header analysis, scheme/host escape) + traversal encoding
@@ -87,50 +87,49 @@ export const probeRedirectTraversal = async (input: RtInput): Promise<RtResult> 
   const redirectFindings: RedirectCase[] = [];
   const traversalCases: TraversalCase[] = [];
   const traversalFindings: TraversalCase[] = [];
+  // Redirect matrix: every param × payload is a variant; the oracle reads the Location header
+  // (judge treats every 3xx as a miss, so the oracle runs on any response).
   for (const p of params) {
-    for (const pl of redirectPayloads) {
-      const u = new URL(input.baseUrl);
-      u.searchParams.set(p, pl.value);
-      let rc: RedirectCase;
-      try {
-        const r = await request(u.toString(), opts);
-        const loc = r.headers["location"] ?? r.headers["Location"];
-        if (r.status >= 300 && r.status < 400 && loc) {
+    const meta = new Map<string, typeof redirectPayloads[number]>();
+    const r = await differential({ url: input.baseUrl, method: "GET", headers: input.headers, identity: opts.identity }, redirectPayloads.map((pl): Variant => { meta.set(pl.name, pl); return { name: pl.name, mutate: (spec) => { const u = new URL(spec.url); u.searchParams.set(p, pl.value); return { ...spec, url: u.toString() }; } }; }), {
+      outputRoot: input.outputRoot, artifactName: "redirect_cases.json", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000,
+      baseline: { unchanged: false, soft: false }, oracleOnAny: true,
+      oracle: ({ response, variant, request }) => {
+        const pl = meta.get(variant.name)!;
+        const loc = response.headers["location"] ?? response.headers["Location"] ?? "";
+        let rc: RedirectCase;
+        if (response.status >= 300 && response.status < 400 && loc) {
           let verdict: RedirectCase["verdict"] = "redirects-internal";
           try { const lu = new URL(loc, input.baseUrl); if (lu.hostname === CANARY_HOST) verdict = "redirects-external"; } catch { verdict = "error"; }
-          rc = { url: u.toString().slice(0, 180), param: p, payload: pl.value, status: r.status, location: loc.slice(0, 180), verdict };
-        } else rc = { url: u.toString().slice(0, 180), param: p, payload: pl.value, status: r.status, verdict: r.status === 0 ? "error" : "no-redirect" };
-      } catch { rc = { url: u.toString().slice(0, 180), param: p, payload: pl.value, status: 0, verdict: "error" }; }
-      redirectCases.push(rc);
-      if (rc.verdict === "redirects-external") redirectFindings.push(rc);
-    }
+          rc = { url: request.url.slice(0, 180), param: p, payload: pl.value, status: response.status, location: loc.slice(0, 180), verdict };
+        } else rc = { url: request.url.slice(0, 180), param: p, payload: pl.value, status: response.status, verdict: response.status === 0 ? "error" : "no-redirect" };
+        return { hit: rc.verdict === "redirects-external", data: rc };
+      },
+    });
+    for (const c of r.cases) { const rc = c.data as RedirectCase; redirectCases.push(rc); if (rc.verdict === "redirects-external") redirectFindings.push(rc); }
   }
-  // traversal: 只对 path/file/doc 类参数
-  const travParams = (input.params ?? []).filter(p => /path|file|doc|dir|page|template|include|load|view|name|lang/i.test(p));
-  const travTargets: { param: string; make: (enc: string) => string }[] = [];
-  if (input.pathTraversal === true) {
-    travTargets.push({ param: "(path)", make: enc => input.baseUrl.replace(/\/$/, "") + "/" + enc });
-  }
-  for (const p of travParams.length > 0 ? travParams : ["file", "path", "doc"]) travTargets.push({ param: p, make: enc => { const u = new URL(input.baseUrl); u.searchParams.set(p, enc); return u.toString(); } });
-  // soft-404 校准 (core/baseline + core/verdict): 先判定响应是不是"内容"(非错误页/登录墙/SPA壳/校准出的 fallback),
-  // 文件特征只在内容上计数。取代原先"出现频率最高的长度 = fallback"的投票。
+  // soft-404 校准 (core/baseline + core/verdict): a path variant that merely lands on the front-end's
+  // fallback page is the server NOT routing the variant.
+  // Traversal matrix: param × encoding; the oracle is the file-content regex on an admissible response.
   const soft = await softBaseline(input.baseUrl, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, headers: input.headers, identity: opts.identity });
-  for (const t of travTargets) {
-    for (const enc of traversalEncodings) {
-      const u = t.make(enc.value);
-      try {
-        const r = await request(u, opts);
-        const j = judge({ soft }, { ...r, url: u }, { requestedPath: new URL(input.baseUrl).pathname });
-        const etcdLike = j.kind === "hit" && FILE_CONTENT.test(r.body);
-        const tc: TraversalCase = { url: u.slice(0, 180), param: t.param, encoding: enc.name, payload: enc.value, status: r.status, length: r.bytes, etcdLike };
-        traversalCases.push(tc);
-        if (etcdLike) traversalFindings.push(tc);
-      } catch { /* network */ }
-    }
+  const traversalSoftBytes = soft?.bytes ?? null;
+  const traversalTargets = (input.params ?? REDIRECT_PARAMS).map((param) => ({ param, make: (v: string) => { const u = new URL(input.baseUrl); u.searchParams.set(param, v); return u.toString(); } }));
+  for (const t of traversalTargets) {
+    const encMeta = new Map<string, typeof traversalEncodings[number]>();
+    const r = await differential({ url: input.baseUrl, method: "GET", headers: input.headers, identity: opts.identity }, traversalEncodings.map((enc): Variant => { encMeta.set(enc.name, enc); return { name: enc.name, mutate: (spec) => ({ ...spec, url: t.make(enc.value) }) }; }), {
+      outputRoot: input.outputRoot, artifactName: "traversal_cases.json", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000,
+      baseline: { unchanged: false, softRef: soft },
+      oracle: ({ response, variant, request }) => {
+        const enc = encMeta.get(variant.name)!;
+        const etcdLike = FILE_CONTENT.test(response.body);
+        return { hit: etcdLike, data: { url: request.url.slice(0, 180), param: t.param, encoding: enc.name, payload: enc.value, status: response.status, length: response.bytes, etcdLike } satisfies TraversalCase };
+      },
+    });
+    for (const c of r.cases) { const tc = c.data as TraversalCase | undefined; if (tc) { traversalCases.push(tc); if (tc.etcdLike) traversalFindings.push(tc); } else { const enc = encMeta.get(c.variant)!; traversalCases.push({ url: c.request.slice(0, 180), param: t.param, encoding: enc.name, payload: enc.value, status: c.status, length: c.bytes, etcdLike: false }); } }
   }
   const artifacts = [
     await writeJson(input.outputRoot, "redirect_cases.json", redirectCases),
-    await writeJson(input.outputRoot, "traversal_cases.json", { fallbackLength: soft?.bytes ?? null, probed: traversalCases.length, effective: traversalFindings.length, cases: traversalCases }),
+    await writeJson(input.outputRoot, "traversal_cases.json", { fallbackLength: traversalSoftBytes, probed: traversalCases.length, effective: traversalFindings.length, cases: traversalCases }),
     await writeArtifact(input.outputRoot, "redirect_traversal_findings.md", [
       "# Open redirect / path traversal",
       "",

@@ -51,8 +51,10 @@ export interface DifferentialOptions {
   readonly timeoutMs?: number;
   readonly maxBytes?: number;
   readonly concurrency?: number;
-  /** Which references to collect. `unchanged` = the baseline request itself (default true). */
-  readonly baseline?: { readonly unchanged?: boolean; readonly soft?: boolean };
+  /** Which references to collect. `unchanged` = the baseline request itself (default true).
+   *  `softRef` = an already-collected soft-404 reference (a caller looping over several targets
+   *  calibrates once instead of paying the probe pair per call). */
+  readonly baseline?: { readonly unchanged?: boolean; readonly soft?: boolean; readonly softRef?: FetchResult };
   readonly judge?: Omit<JudgeOptions, "requestedPath">;
   /**
    * Module-specific oracle. Runs only on ADMISSIBLE responses (judge did not name a
@@ -95,6 +97,7 @@ const send = async (spec: RequestSpec, o: DifferentialOptions): Promise<Timed> =
 export const collectBaseline = async (spec: RequestSpec, o: DifferentialOptions): Promise<{ unchanged?: Timed; soft?: FetchResult }> => {
   const out: { unchanged?: Timed; soft?: FetchResult } = {};
   if (o.baseline?.unchanged !== false) out.unchanged = await send(spec, o);
+  if (o.baseline?.softRef) { out.soft = o.baseline.softRef; return out; }
   if (o.baseline?.soft) {
     const origin = new URL(spec.url).origin;
     out.soft = await request(`${origin}/velric-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, { ...wire(o), mode: "fetch" });
