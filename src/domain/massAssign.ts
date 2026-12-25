@@ -1,6 +1,8 @@
+import { type FetchResult } from "../core/http.js";
 import { captureVerification, evaluateVerification, sendParameterRequest, successfulResponse, type ParameterProof, type ParameterVerification } from "./parameterVerification.js";
-import { writeArtifact } from "../core/artifacts.js";
+import { writeJson } from "../core/artifacts.js";
 import { type RoleOverride } from "../core/credentials.js";
+import { judge } from "../core/verdict.js";
 import { exactResponseValue, injectParameter, loadParameterSamples, prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
 
 export interface MassAssignInput {
@@ -80,20 +82,27 @@ export const probeMassAssign = async (input: MassAssignInput): Promise<MassAssig
     }
     const opts={proxy:input.proxy,timeoutMs:input.timeoutMs??10000};
     const send=(req:ParameterRequest)=>sendParameterRequest(req,opts);
+    const requestedPath=(()=>{try{return new URL(e.url).pathname;}catch{return undefined;}})();
+    // Response-side judgment is core/verdict's: a complete 2xx that is really a login page, SPA shell,
+    // soft-404 fallback, denial body or WAF page is not an answer. The body-field differential
+    // (exact echo, status/sha change) below stays the module's.
+    const answered=(r:FetchResult)=>judge({}, {...r,url:e.url},{requestedPath}).kind==="hit";
     const live=await send(request); probed++;
-    if(!successfulResponse(live))continue;
+    // A baseline replay that lands on a login wall (expired session) says nothing about any injected field.
+    if(!successfulResponse(live)||!answered(live))continue;
     for(const {f,changed} of injections){
       const before=input.verification?await captureVerification(input.verification,request,opts):[];
       const r=await send(changed);
       const after=input.verification&&successfulResponse(r)?await captureVerification(input.verification,request,opts):[];
       const verification=input.verification?evaluateVerification(input.verification,request,before,after,f.field,f.value):undefined;
-      const reflected=exactResponseValue(r.body,f.field,f.value)&&!exactResponseValue(live.body,f.field,f.value);
+      const served=successfulResponse(r)&&answered(r);
+      const reflected=served&&exactResponseValue(r.body,f.field,f.value)&&!exactResponseValue(live.body,f.field,f.value);
       const different=live.status!==r.status||live.sha256!==r.sha256;
-      const verdict:InjectOutcome["verdict"]=verification?.confirmed?(verification.kind==="re-read"?"persisted-change":"permission-change"):!successfulResponse(r)&&!(r.status>=400&&r.status<500)?"error":successfulResponse(r)&&reflected?"reflected":successfulResponse(r)&&different?"accepted-changed":r.status>=400&&r.status<500?"rejected":"same-response";
+      const verdict:InjectOutcome["verdict"]=verification?.confirmed?(verification.kind==="re-read"?"persisted-change":"permission-change"):!served?(r.status>=400&&r.status<500?"rejected":"error"):reflected?"reflected":different?"accepted-changed":"same-response";
       outcomes.push({exchangeId:e.id,method:e.method,url:e.url,field:f.field,value:JSON.stringify(f.value),baselineStatus:live.status,replayStatus:r.status,verdict,outcome:verification?.confirmed?"confirmed":verdict==="reflected"||verdict==="accepted-changed"?"lead":"unproven",verification,note:verification?.confirmed?verification.reason:verdict==="reflected"?"exact value echoed; persistence unverified":f.note});
     }
   }
   const leads=outcomes.filter(o=>o.outcome==="lead"); const sinks=outcomes.filter(o=>o.outcome==="confirmed");
-  const art=await writeArtifact(input.outputRoot,"mass_assign.json",JSON.stringify({probed,outcomes,leads,sinks},null,2));
+  const art=await writeJson(input.outputRoot,"mass_assign.json",{probed,outcomes,leads,sinks});
   return {probed,outcomes,leads,sinks,artifacts:[art]};
 };

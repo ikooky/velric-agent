@@ -122,7 +122,7 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     apply: flags.apply === true,
   });
   out({ probed: r.probed, sinks: r.sinks.map((o) => ({ url: o.url, field: o.field, verdict: o.verdict, note: o.note })), outcomes: r.outcomes, artifacts: r.artifacts });
-  return 0;
+  return r.sinks.length ? 0 : 1;
   },
   "api-version": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
