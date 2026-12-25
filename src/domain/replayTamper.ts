@@ -1,6 +1,7 @@
 import { captureVerification, evaluateVerification, sendParameterRequest, completeResponse, responseFingerprint, successfulResponse, type ParameterVerification, type ParameterProof } from "./parameterVerification.js";
-import { writeArtifact } from "../core/artifacts.js";
+import { writeJson } from "../core/artifacts.js";
 import { type RoleOverride } from "../core/credentials.js";
+import { judge, type Verdict } from "../core/verdict.js";
 import { loadParameterSamples, mutateParameter, prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
 
 export interface ReplayExchange {
@@ -90,20 +91,33 @@ export const replayTamper = async (input: ReplayInput): Promise<ReplayResult> =>
     }
     const opts={proxy:input.proxy,timeoutMs:input.timeoutMs??10000};
     const send=(req:ParameterRequest)=>sendParameterRequest(req,opts);
+    const requestedPath=(()=>{try{return new URL(e.url).pathname;}catch{return undefined;}})();
+    // Response-side judgment is core/verdict's: a login page / login redirect / SPA shell / WAF page is not an
+    // answer to the write, whatever its status or hash. The status:sha256 differential against the live
+    // baseline replay below stays the module's rule.
+    const answered=(v:Verdict):boolean=>v.kind==="hit";
+    const judgeResponse=(r:{status:number;body:string;bytes:number;contentType:string;headers:Record<string,string>;finalUrl?:string|null;url:string;complete?:boolean;truncated?:boolean}):Verdict=>judge({},r,{requestedPath});
     const live=await send(request); replayed++;
-    if(!successfulResponse(live))continue;
+    // A baseline replay that lands on a login wall (expired session) says nothing about any tamper rule.
+    if(!successfulResponse(live)||!answered(judgeResponse(live)))continue;
     for(const {rule,request:changed,slot} of mutations){
       const before=input.verification?await captureVerification(input.verification,request,opts):[];
       const r=await send(changed);
       const after=input.verification&&successfulResponse(r)?await captureVerification(input.verification,request,opts):[];
       const verification=input.verification?evaluateVerification(input.verification,request,before,after,slot.path,rule.value):undefined;
       const contentChanged=completeResponse(r)&&responseFingerprint(r)!==responseFingerprint(live);
-      const verdict:ReplayOutcome["verdict"]=verification?.confirmed?(verification.kind==="re-read"?"persisted-change":"permission-change"):!completeResponse(r)||r.status>=500||r.status===429?"error":successfulResponse(r)&&contentChanged?"behavior-change":r.status>=400&&r.status<500?"rejected":"same-response";
+      // 2xx that judge admits → the status/sha differential decides (behavior-change vs same-response);
+      // 4xx → the module's rejected bucket; anything else (transport, 5xx/429, redirect, 2xx login/shell/WAF page) → error.
+      const v=judgeResponse(r);
+      const verdict:ReplayOutcome["verdict"]=verification?.confirmed?(verification.kind==="re-read"?"persisted-change":"permission-change")
+        :!completeResponse(r)||r.status>=500||r.status===429?"error"
+        :successfulResponse(r)&&v.kind==="hit"?(contentChanged?"behavior-change":"same-response")
+        :r.status>=400&&r.status<500?"rejected":"error";
       outcomes.push({exchangeId:e.id,method:e.method,url:e.url,rule:rule.label,field:rule.field,fieldPath:slot.path,value:String(rule.value),baselineStatus:live.status,replayStatus:r.status,verdict,outcome:verification?.confirmed?"confirmed":verdict==="behavior-change"?"lead":"unproven",verification,contentChanged});
     }
   }
   const accepted=outcomes.filter(o=>o.outcome==="confirmed");
   const leads=outcomes.filter(o=>o.outcome==="lead");
-  const art=await writeArtifact(input.outputRoot,"replay_tamper.json",JSON.stringify({replayed,outcomes,accepted,leads},null,2));
+  const art=await writeJson(input.outputRoot,"replay_tamper.json",{replayed,outcomes,accepted,leads});
   return {replayed,outcomes,accepted,leads,artifacts:[art]};
 };

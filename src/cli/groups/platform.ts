@@ -446,7 +446,7 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     return 2;
   }
   const { replayTamper } = await import("../../domain/replayTamper.js");
-  out(await replayTamper({
+  const r = await replayTamper({
     recordRoot, outputRoot: dir,
     exchangeIds: jarr(flags, "ids"),
     rules: (rules ?? []).map((x) => ({ ...x, label: x.label ?? `${x.field}=${String(x.value)}` })),
@@ -456,8 +456,9 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     timeoutMs: num(flags.timeout),
     maxExchanges: num(flags.max),
     applyTamper: flags.apply === true,
-  }));
-  return 0;
+  });
+  out(r);
+  return r.accepted.length ? 0 : 1;
   },
 
   "service-unauth": async (ctx) => {
