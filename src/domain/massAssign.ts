@@ -1,8 +1,9 @@
 import { type FetchResult } from "../core/http.js";
-import { captureVerification, evaluateVerification, sendParameterRequest, successfulResponse, type ParameterProof, type ParameterVerification } from "./parameterVerification.js";
+import { captureVerification, evaluateVerification, successfulResponse, type ParameterProof, type ParameterVerification } from "./parameterVerification.js";
 import { writeJson } from "../core/artifacts.js";
 import { type RoleOverride } from "../core/credentials.js";
 import { judge } from "../core/verdict.js";
+import { differential, collectBaseline, admissible, type RequestSpec, type Variant } from "../strategies/differential.js";
 import { exactResponseValue, injectParameter, loadParameterSamples, prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
 
 export interface MassAssignInput {
@@ -71,36 +72,48 @@ export const probeMassAssign = async (input: MassAssignInput): Promise<MassAssig
     .filter(e=>!input.exchangeIds||input.exchangeIds.includes(e.id)).slice(0,input.maxExchanges??15);
   const fields=input.fields?INJECT_FIELDS.filter(f=>input.fields!.includes(f.field)):INJECT_FIELDS;
   const outcomes:InjectOutcome[]=[]; let probed=0;
+  let lastBefore:FetchResult[]|undefined;
+  const opts={proxy:input.proxy,timeoutMs:input.timeoutMs??10000};
+  // ParameterRequest (body may be a Buffer) → the engine's RequestSpec (string body).
+  const toSpec=(req:ParameterRequest):RequestSpec=>({url:req.url,method:req.method,headers:req.headers,body:req.body==null?undefined:Buffer.from(req.body as string|Uint8Array).toString("utf8")});
   for(const e of samples){
     const override=input.credentialOverrides||input.credential!==undefined?{credential:input.credential,...input.credentialOverrides}:undefined;
     const request=prepareParameterRequest(e,override);
     const injections=fields.flatMap(f=>{const changed=injectParameter(request,f.field,f.value);return changed?[{f,changed}]:[];});
     if(!injections.length)continue;
     if(input.apply!==true){
-      for(const {f} of injections)outcomes.push({exchangeId:e.id,method:e.method,url:e.url,field:f.field,value:JSON.stringify(f.value),baselineStatus:e.status??0,replayStatus:-1,verdict:"dry-run",outcome:"unproven",note:f.note});
+      for(const {f} of injections)outcomes.push({exchangeId:e.id,method:e.method,url:e.url,field:f.field,value:JSON.stringify(f.value),baselineStatus:e.status??0,replayStatus:-1,verdict:"dry-run",outcome:"unproven",note:"--apply not set: nothing sent"});
       continue;
     }
-    const opts={proxy:input.proxy,timeoutMs:input.timeoutMs??10000};
-    const send=(req:ParameterRequest)=>sendParameterRequest(req,opts);
     const requestedPath=(()=>{try{return new URL(e.url).pathname;}catch{return undefined;}})();
-    // Response-side judgment is core/verdict's: a complete 2xx that is really a login page, SPA shell,
-    // soft-404 fallback, denial body or WAF page is not an answer. The body-field differential
-    // (exact echo, status/sha change) below stays the module's.
-    const answered=(r:FetchResult)=>judge({}, {...r,url:e.url},{requestedPath}).kind==="hit";
-    const live=await send(request); probed++;
-    // A baseline replay that lands on a login wall (expired session) says nothing about any injected field.
-    if(!successfulResponse(live)||!answered(live))continue;
-    for(const {f,changed} of injections){
-      const before=input.verification?await captureVerification(input.verification,request,opts):[];
-      const r=await send(changed);
-      const after=input.verification&&successfulResponse(r)?await captureVerification(input.verification,request,opts):[];
-      const verification=input.verification?evaluateVerification(input.verification,request,before,after,f.field,f.value):undefined;
-      const served=successfulResponse(r)&&answered(r);
-      const reflected=served&&exactResponseValue(r.body,f.field,f.value)&&!exactResponseValue(live.body,f.field,f.value);
-      const different=live.status!==r.status||live.sha256!==r.sha256;
-      const verdict:InjectOutcome["verdict"]=verification?.confirmed?(verification.kind==="re-read"?"persisted-change":"permission-change"):!served?(r.status>=400&&r.status<500?"rejected":"error"):reflected?"reflected":different?"accepted-changed":"same-response";
-      outcomes.push({exchangeId:e.id,method:e.method,url:e.url,field:f.field,value:JSON.stringify(f.value),baselineStatus:live.status,replayStatus:r.status,verdict,outcome:verification?.confirmed?"confirmed":verdict==="reflected"||verdict==="accepted-changed"?"lead":"unproven",verification,note:verification?.confirmed?verification.reason:verdict==="reflected"?"exact value echoed; persistence unverified":f.note});
-    }
+    const spec=toSpec(request);
+    // The served baseline is collected by the engine; a login-wall / WAF / shell baseline
+    // (expired session) says nothing about any injected field.
+    const base=await collectBaseline(spec,{outputRoot:input.outputRoot,artifactName:"mass_assign.json",...opts,baseline:{unchanged:true,soft:false}});
+    const live=base.unchanged; if(!live)continue;
+    probed++;
+    if(admissible({},live,spec,{outputRoot:input.outputRoot,artifactName:"mass_assign.json",...opts}).kind!=="hit")continue;
+    // The body-field differential (exact echo, status/sha change) and the verification
+    // re-read are the module's; they run inside the oracle with the FULL responses.
+    const meta=new Map<string,{f:typeof fields[number];changed:ParameterRequest}>();
+    const r=await differential(spec,injections.map(({f,changed}):Variant=>{const name=`${e.id}:${f.field}`;meta.set(name,{f,changed});return{name,mutate:()=>toSpec(changed)};}),{
+      outputRoot:input.outputRoot,artifactName:"mass_assign.json",...opts,
+      baseline:{unchanged:false,soft:false},oracleOnAny:true,
+      beforeSend:async()=>{if(input.verification)lastBefore=await captureVerification(input.verification,request,opts);},
+      oracle:async({response,variant})=>{
+        const m=meta.get(variant.name)!;
+        const after=input.verification&&successfulResponse(response)?await captureVerification(input.verification,request,opts):[];
+        const verification=input.verification?evaluateVerification(input.verification,request,lastBefore??[],after,m.f.field,m.f.value):undefined;
+        lastBefore=undefined;
+        const served=successfulResponse(response)&&judge({}, {...response,url:e.url},{requestedPath}).kind==="hit";
+        const reflected=served&&exactResponseValue(response.body,m.f.field,m.f.value)&&!exactResponseValue(live.body,m.f.field,m.f.value);
+        const different=live.status!==response.status||live.sha256!==response.sha256;
+        const verdict:InjectOutcome["verdict"]=verification?.confirmed?(verification.kind==="re-read"?"persisted-change":"permission-change"):!served?(response.status>=400&&response.status<500?"rejected":"error"):reflected?"reflected":different?"accepted-changed":"same-response";
+        const outcome:InjectOutcome["outcome"]=verification?.confirmed?"confirmed":verdict==="reflected"||verdict==="accepted-changed"?"lead":"unproven";
+        return{hit:outcome==="confirmed"||outcome==="lead",data:{exchangeId:e.id,method:e.method,url:e.url,field:m.f.field,value:JSON.stringify(m.f.value),baselineStatus:live.status,replayStatus:response.status,verdict,outcome,verification,note:verdict==="same-response"?"response identical to baseline":verification?.reason??(reflected?"value reflected in response":"")} satisfies InjectOutcome};
+      },
+    });
+    outcomes.push(...r.cases.map(c=>c.data as InjectOutcome));
   }
   const leads=outcomes.filter(o=>o.outcome==="lead"); const sinks=outcomes.filter(o=>o.outcome==="confirmed");
   const art=await writeJson(input.outputRoot,"mass_assign.json",{probed,outcomes,leads,sinks});
