@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { charSimilarity, normalizeBody } from "../core/text.js";
 
@@ -56,7 +56,7 @@ export const probeUserEnum = async (input: EnumInput): Promise<EnumResult> => {
       .replaceAll("{USER}", enc(user))
       .replaceAll("{EMAIL}", enc(user))
       .replaceAll("{PASS}", enc(input.password ?? "Velric!wrong1"));
-    const r = await fetchUrl(input.url, { method: "POST", body, headers: headers(), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
+    const r = await request(input.url, { method: "POST", body, headers: headers(), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
     return { status: r.status, body: r.body };
   };
 

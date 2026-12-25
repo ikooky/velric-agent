@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -110,12 +110,12 @@ const surfaceEvidence = (kind: string, body: string): string | undefined => {
 
 export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<AdminSurfaceResult> => {
   await mkdir(input.outputRoot, { recursive: true });
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, cookie: input.cookie, headers: input.headers, redirect: "manual" as const };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
   const base = discoveryOrigin(input.baseUrl);
 
   // Soft-404 calibration: 3 random paths → the catch-all signature to EXCLUDE.
   const baselines = [];
-  for (let i = 0; i < 3; i++) baselines.push(await fetchUrl(new URL(`/zzqq-${randomUUID()}`, base).href, opts));
+  for (let i = 0; i < 3; i++) baselines.push(await request(new URL(`/zzqq-${randomUUID()}`, base).href, opts));
   const softSigs = stableDiscoverySignatures(baselines);
 
   const found: AdminSurfaceFound[] = [];
@@ -125,7 +125,7 @@ export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<Admin
   for (const s of SURFACES) {
     const url = `${base}${s.path}`;
     probed += 1;
-    const r = await fetchUrl(url, { ...opts, method: "GET" });
+    const r = await request(url, { ...opts, method: "GET" });
     const isSoft404 = softSigs.has(discoverySignature(r));
     const evidence = surfaceEvidence(s.kind, r.body);
     const reachable = r.status >= 200 && r.status < 300 && r.bytes > 0 && !isSoft404 && r.complete !== false && !r.truncated && !r.error;
@@ -143,7 +143,7 @@ export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<Admin
     for (const sub of s.subs ?? []) {
       const su = `${base}${sub.path}`;
       probed += 1;
-      const sr = await fetchUrl(su, { ...opts, method: "GET" });
+      const sr = await request(su, { ...opts, method: "GET" });
       const subSoft = softSigs.has(discoverySignature(sr));
       const subEvidence = surfaceEvidence(sub.kind, sr.body);
       const subReachable = sr.status >= 200 && sr.status < 300 && sr.bytes > 0 && !subSoft && sr.complete !== false && !sr.truncated && !sr.error;

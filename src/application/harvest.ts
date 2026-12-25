@@ -5,7 +5,7 @@ import { SessionJar, sameOrigin } from "../core/credentials.js";
 import { executionRunId } from "../core/execution.js";
 import { readJson, withRootLock, writeJson } from "../core/storage.js";
 
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { chunkUrls, originOf } from "../domain/chunks.js";
 import { classifyPaths, extractPathLiterals, extractRoutes } from "../domain/endpoints.js";
@@ -77,16 +77,16 @@ export const harvestStatic = async (
   const jar = new SessionJar();
   if (input.cookie) jar.update(base, input.cookie.split(";").map(c => `${c.trim()}; Path=/`));
   const touched = new Set<string>();
-  const request = async (url: string, maxBytes?: number) => {
+  const send = async (url: string, maxBytes?: number) => {
     const parsed = new URL(url);
     if (!/^https?:$/.test(parsed.protocol)) throw new Error("script URL must use HTTP(S)");
     touched.add(parsed.href);
-    const result = await fetchUrl(parsed.href, { proxy: input.proxy, headers: sameOrigin(url, base) ? jar.headers(url) : {}, timeoutMs, maxBytes, redirect: "manual" });
+    const result = await request(parsed.href, { proxy: input.proxy, headers: sameOrigin(url, base) ? jar.headers(url) : {}, timeoutMs, maxBytes });
     if (sameOrigin(url, base)) jar.update(url, result.setCookies ?? []);
     return result;
   };
 
-  const entry = await request(base);
+  const entry = await send(base);
   if (entry.status === 0) {
     throw { code: "fetch_failed", message: `entry unreachable: ${entry.error}` };
   }
@@ -98,7 +98,7 @@ export const harvestStatic = async (
   const fetchText = async (path: string): Promise<string | null> => {
     const url = new URL(path, base).href;
     if (!sameOrigin(url, base)) return null;
-    const r = await request(url);
+    const r = await send(url);
     return r.status === 200 && !r.contentType.includes("html") && r.body.length < 2_000_000 ? r.body : null;
   };
   const robots = await fetchText("/robots.txt");
@@ -131,7 +131,7 @@ export const harvestStatic = async (
     const base = basename(new URL(url).pathname);
     if (!base.endsWith(".js") || have.has(url)) return;
     const name = `${base.replace(/\.js$/, "")}-${createHash("sha256").update(url).digest("hex").slice(0, 16)}.js`;
-    const res = await request(url, 32 * 1024 * 1024);
+    const res = await send(url, 32 * 1024 * 1024);
     if (res.status !== 200 || res.complete === false || res.bytes === 0 || res.body.trimStart().startsWith("<")) return;
     const local = join(jsDir, name);
     downloaded.push(await writeArtifact(input.outputRoot, `js/${name}`, res.body));

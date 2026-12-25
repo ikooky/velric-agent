@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -34,7 +34,7 @@ const MUTATING_VERBS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
 
 export const probeVerbMatrix = async (input: VerbMatrixInput): Promise<VerbMatrixResult> => {
   await mkdir(input.outputRoot, { recursive: true });
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, cookie: input.cookie, headers: input.headers };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
 
   const urls = input.urls.slice(0, input.maxUrls ?? 15);
   const matrix: VerbMatrixResult["matrix"] = [];
@@ -44,7 +44,7 @@ export const probeVerbMatrix = async (input: VerbMatrixInput): Promise<VerbMatri
   for (const url of urls) {
     let getBaseline = -1;
     for (const verb of verbs) {
-      const r = await fetchUrl(url, { ...opts, method: verb, body: MUTATING_VERBS.has(verb) ? "{}" : undefined });
+      const r = await request(url, { ...opts, method: verb, body: MUTATING_VERBS.has(verb) ? "{}" : undefined });
       matrix.push({ url, verb, status: r.status, bytes: r.bytes });
       if (verb === "GET") getBaseline = r.status;
       else if (getBaseline === 401 || getBaseline === 403) {

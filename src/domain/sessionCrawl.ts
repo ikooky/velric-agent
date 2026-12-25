@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchResult } from "../core/http.js";
+import { type FetchResult, request } from "../core/http.js";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -76,12 +76,11 @@ export const crawlSession = async (input: SessionCrawlInput): Promise<SessionCra
   };
   // Redirects stay inside the declared origin, update the jar at every hop,
   // and never forward a POST credential body to an unrelated destination.
-  const request = async (url: string, method = "GET", body?: string): Promise<FetchResult> => {
+  const send = async (url: string, method = "GET", body?: string): Promise<FetchResult> => {
     let current = url;
     for (let hop = 0; ; hop++) {
       if (!sameOrigin(current, base.href)) throw new Error("cross-origin session request refused");
-      const r = await fetchUrl(current, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, redirect: "manual", method, body,
-        headers: { ...headers, ...jar.headers(current), ...(body === undefined ? {} : { "content-type": input.loginMode === "form" ? "application/x-www-form-urlencoded" : "application/json" }) } });
+      const r = await request(current, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, method, body, headers: { ...headers, ...jar.headers(current), ...(body === undefined ? {} : { "content-type": input.loginMode === "form" ? "application/x-www-form-urlencoded" : "application/json" }) } });
       update(current, r);
       if (![301, 302, 303, 307, 308].includes(r.status) || !r.headers.location || hop >= 5 || state(r) === "expired") return r;
       const next = new URL(r.headers.location, current).href;
@@ -94,7 +93,7 @@ export const crawlSession = async (input: SessionCrawlInput): Promise<SessionCra
     verified = false;
     const before = JSON.stringify(jar.headers(base.href));
     const fields = { [input.usernameField ?? "username"]: input.username, [input.passwordField ?? "password"]: input.password };
-    const r = await request(loginUrl, "POST", input.loginMode === "form" ? new URLSearchParams(fields).toString() : JSON.stringify(fields));
+    const r = await send(loginUrl, input.loginMode === "form" ? new URLSearchParams(fields).toString() : JSON.stringify(fields));
     if (r.status < 200 || r.status >= 400 || r.complete === false || state(r) === "expired") return false;
     const credentials = jar.headers(base.href);
     const changed = before !== JSON.stringify(credentials);
@@ -105,7 +104,7 @@ export const crawlSession = async (input: SessionCrawlInput): Promise<SessionCra
     if (input.authCheckUrl) {
       const check = new URL(input.authCheckUrl, base).href;
       if (!sameOrigin(check, base.href)) throw new Error("authCheckUrl must be same-origin");
-      const proof = await request(check);
+      const proof = await send(check);
       if (state(proof) === "expired" || proof.status < 200 || proof.status >= 300) return false;
       verified = state(proof) === "authenticated";
     }
@@ -128,12 +127,12 @@ export const crawlSession = async (input: SessionCrawlInput): Promise<SessionCra
     const { url, depth } = queue.shift()!;
     if (seen.has(url)) continue;
     seen.add(url);
-    let r = await request(url), authState = state(r);
+    let r = await send(url), authState = state(r);
     if (authState === "expired") {
       verified = false;
       if (relogins < (input.maxRelogins ?? 5)) {
         relogins++;
-        if (await doLogin()) { r = await request(url); authState = state(r); }
+        if (await doLogin()) { r = await send(url); authState = state(r); }
       }
       if (authState === "expired") { blocked.add(url); continue; }
     }

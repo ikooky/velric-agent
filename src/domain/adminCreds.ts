@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchResult } from "../core/http.js";
+import { type FetchResult, request } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Admin console default-credential takeover: fingerprint a panel, then try
@@ -185,11 +185,7 @@ const call = async (
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   if (extra.contentType) headers["content-type"] = extra.contentType;
   if (extra.headers) Object.assign(headers, extra.headers);
-  return fetchUrl(new URL(path, base).href, {
-    method, headers: headers as Record<string, string>, body: extra.body,
-    maxAttempts: 1, redirect: "manual", proxy: opts.proxy, timeoutMs: opts.timeoutMs ?? 10_000,
-    cookie: opts.cookie, maxBytes: 256 * 1024,
-  });
+  return request(new URL(path, base).href, { method, headers: headers as Record<string, string>, body: extra.body, proxy: opts.proxy, timeoutMs: opts.timeoutMs ?? 10_000, maxBytes: 256 * 1024, identity: { kind: "cookie", value: opts.cookie } as const });
 };
 
 const detect = async (base: string, panel: Panel, opts: AdminCredsInput): Promise<boolean> => {
@@ -200,7 +196,7 @@ const detect = async (base: string, panel: Panel, opts: AdminCredsInput): Promis
   // one same-origin follow before judging the marker.
   if ([301, 302, 307, 308].includes(res.status) && res.headers.location) {
     const next = new URL(res.headers.location, new URL(panel.detectPath, base).href).href;
-    if (new URL(next).origin === new URL(base).origin) res = await fetchUrl(next, { headers: { ...(opts.headers ?? {}) }, maxAttempts: 1, redirect: "manual", proxy: opts.proxy, timeoutMs: opts.timeoutMs ?? 10_000, cookie: opts.cookie, maxBytes: 256 * 1024 });
+    if (new URL(next).origin === new URL(base).origin) res = await request(next, { headers: { ...(opts.headers ?? {}) }, proxy: opts.proxy, timeoutMs: opts.timeoutMs ?? 10_000, maxBytes: 256 * 1024, identity: { kind: "cookie", value: opts.cookie } as const });
   }
   if (res.status === 0) return false;
   // Match marker against body or auth challenge realm; a hard 404 is never a panel.

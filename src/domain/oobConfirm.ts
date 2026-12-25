@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes, privateDecrypt, constants as cryptoCo
 import { createDecipheriv } from "node:crypto";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 
 /** Out-of-band callback confirmation (interactsh protocol): registers an
  *  RSA keypair with a public interactsh server, mints per-payload
@@ -49,12 +49,7 @@ const registerOn = async (server: string, publicKeyB64: string, correlationId: s
   // interactsh protocol: secret-key is a client-chosen UUID, echoed back in
   // /poll?id=<cid>&secret=<secretKey> — NOT derived from the key pair.
   const body = JSON.stringify({ "public-key": publicKeyB64, "secret-key": secretKey, "correlation-id": correlationId, "protocols": ["http", "dns", "smtp"] });
-  const r = await fetchUrl(`https://${server}/register`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body,
-    timeoutMs: 10000,
-  });
+  const r = await request(`https://${server}/register`, { method: "POST", headers: { "content-type": "application/json" }, body, timeoutMs: 10000 });
   return r.status >= 200 && r.status < 300;
 };
 
@@ -98,7 +93,7 @@ export const createOobSession = async (): Promise<OobClient> => {
         // Interactions are AES-256-CTR encrypted (IV prefixed); the AES key
         // rides along RSA-OAEP(SHA256)-encrypted in aes_key, decryptable with
         // OUR private key.
-        const r = await fetchUrl(`https://${server}/poll?id=${cid}&secret=${secretKey}`, { timeoutMs: 10000 });
+        const r = await request(`https://${server}/poll?id=${cid}&secret=${secretKey}`, { timeoutMs: 10000 });
         if (r.status !== 200 || !r.body.trim()) return [];
         try {
           const enc = JSON.parse(r.body) as { data?: string[] | null; aes_key?: string };
@@ -214,7 +209,7 @@ export const probeOob = async (input: OobProbeInput): Promise<OobProbeResult> =>
       } else if (pos.in === "path") {
         target = target.replaceAll(encodeURIComponent(pos.param), encodeURIComponent(concrete));
       }
-      await fetchUrl(target, { ...opts, method, body, headers });
+      await request(target, { ...opts, method, body, headers });
       fired.push({ payload: p, param: pos.param, cb: cbUrl });
     }
   }

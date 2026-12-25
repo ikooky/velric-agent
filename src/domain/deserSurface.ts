@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { charSimilarity, normalizeBody } from "../core/text.js";
 
@@ -52,7 +52,7 @@ const SERIALIZED_VALUE = [/^rO0AB/, /^O:\d+:/, /^a:\d+:/, /^gASV/, /^eyJ/];
 export const probeDeser = async (input: DeserInput): Promise<DeserResult> => {
   const u = new URL(input.url);
   const cookieJar = (): Record<string, string> => (input.cookie ? { cookie: input.cookie } : {});
-  const get = (url: string) => fetchUrl(url, { headers: cookieJar(), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
+  const get = (url: string) => request(url, { headers: cookieJar(), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
 
   const passive: DeserResult["passive"] = [];
   for (const [name, value] of u.searchParams.entries()) {
@@ -84,7 +84,7 @@ export const probeDeser = async (input: DeserInput): Promise<DeserResult> => {
     carriers.push({
       carrier: `cookie:${input.cookieName}`,
       build: (v) => v,
-      send: async (v) => { const cookie = input.cookie ? `${input.cookie}; ${input.cookieName}=${encodeURIComponent(v)}` : `${input.cookieName}=${encodeURIComponent(v)}`; const r = await fetchUrl(u.href, { headers: { cookie }, maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 }); return { status: r.status, body: r.body }; },
+      send: async (v) => { const cookie = input.cookie ? `${input.cookie}; ${input.cookieName}=${encodeURIComponent(v)}` : `${input.cookieName}=${encodeURIComponent(v)}`; const r = await request(u.href, { headers: { cookie }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 }); return { status: r.status, body: r.body }; },
     });
   }
 

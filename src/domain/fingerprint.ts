@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -77,9 +77,9 @@ const parseSetCookie = (sc: string): { name: string; secure: boolean; httpOnly: 
 export const fingerprint = async (input: FingerprintInput): Promise<FingerprintResult> => {
   const base = input.baseUrl.startsWith("http") ? input.baseUrl : `https://${input.baseUrl}`;
   await mkdir(input.outputRoot, { recursive: true });
-  const opts = { cookie: input.cookie, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, signal: input.signal, rejectUnauthorized: input.rejectUnauthorized, redirect: "manual" as const };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, signal: input.signal, rejectUnauthorized: input.rejectUnauthorized, identity: { kind: "cookie", value: input.cookie } as const };
 
-  const r = await fetchUrl(base, opts);
+  const r = await request(base, opts);
   const waf: string[] = [];
   for (const [name, header, re] of WAF_SIGNATURES) {
     const v = r.headers[header];
@@ -87,17 +87,17 @@ export const fingerprint = async (input: FingerprintInput): Promise<FingerprintR
   }
 
   // Method enumeration on the base URL
-  const opt = await fetchUrl(base, { ...opts, method: "OPTIONS" });
+  const opt = await request(base, { ...opts, method: "OPTIONS" });
   const allow = opt.headers["allow"] ?? "";
   const allowed = allow.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
   // PUT is a state-changing request — sent only on explicit opt-in.
   const putProbe = (input as { activeProbe?: boolean }).activeProbe === true
-    ? await fetchUrl(base, { ...opts, method: "PUT", body: "velric-probe" })
+    ? await request(base, { ...opts, method: "PUT", body: "velric-probe" })
     : { status: 0, body: "", headers: {} as Record<string, string> };
   const putWorks = putProbe.status >= 200 && putProbe.status < 300;
   // TRACE acceptance check only (echo reflection would need a distinguishing
   // header token; undici fetch drops method-specific echo bodies reliably).
-  const traceProbe = await fetchUrl(base, { ...opts, method: "TRACE", headers: { "x-velric-probe": "1" } });
+  const traceProbe = await request(base, { ...opts, method: "TRACE", headers: { "x-velric-probe": "1" } });
   const traceEchoes = traceProbe.body.includes("x-velric-probe") || traceProbe.body.includes("X-Velric-Probe");
   const traceAllows = allow.includes("TRACE") || (traceProbe.headers["allow"] ?? "").includes("TRACE");
   const traceWorks = traceProbe.status === 200 && traceAllows && traceEchoes;

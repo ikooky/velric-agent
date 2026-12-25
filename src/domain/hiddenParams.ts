@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { fetchUrl, type FetchOptions, type FetchResult } from "../core/http.js";
+import { type FetchOptions, type FetchResult, request } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { normalizeHeaders, type RoleOverride } from "../core/credentials.js";
 import { prepareParameterRequest, type ParameterRequest } from "./parameterModel.js";
@@ -65,8 +65,8 @@ export const mineHiddenParams=async(input:HiddenParamInput):Promise<HiddenParamR
     // Same cache-buster name, different values: all request shapes have an equal noise source.
     if(!u.searchParams.has("fcbz"))u.searchParams.set("fcbz",randomBytes(6).toString("hex"));
     requests++; if(names.length)probed++;
-    const opts={method,headers:h,body:base.body??undefined,proxy:input.proxy,timeoutMs:input.timeoutMs??8000,redirect:"manual",maxAttempts:1} as FetchOptions;
-    return fetchUrl(u.href,opts);
+    const opts={ method, headers:h, body:base.body??undefined, proxy:input.proxy, timeoutMs:input.timeoutMs??8000 } as FetchOptions;
+    return request(u.href, opts);
   };
   const b1=await send([]),b2=await send([]);
   if(!b1||!b2)return finish("request budget exhausted during baseline");

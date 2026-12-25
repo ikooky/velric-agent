@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { resolveWith, type ResolveResult } from "./dnsResolve.js";
 import { randomUUID } from "node:crypto";
 
@@ -52,10 +52,7 @@ export const SUBDOMAIN_WORDLIST: readonly string[] = [
  *  crt.sh is down/overloaded (502 is common). Each source is best-effort. */
 const certSpotterQuery = async (domain: string, timeoutMs?: number, proxy?: string): Promise<string[]> => {
   try {
-    const res = await fetchUrl(
-      `https://api.certspotter.com/v1/issuances?domain=${domain}&include_subdomains=true&expand=dns_names`,
-      { timeoutMs: timeoutMs ?? 20000, proxy },
-    );
+    const res = await request(`https://api.certspotter.com/v1/issuances?domain=${domain}&include_subdomains=true&expand=dns_names`, { timeoutMs: timeoutMs ?? 20000, proxy });
     if (res.status !== 200) return sourcegraphQuery(domain, timeoutMs, proxy);
     const out = new Set<string>();
     // Issuances JSON: [{ dns_names: [...] }, ...] — tolerate text-tolerant parse.
@@ -76,10 +73,7 @@ const certSpotterQuery = async (domain: string, timeoutMs?: number, proxy?: stri
  *  effort — intermittent backend, so only used when both CT sources fail. */
 const sourcegraphQuery = async (domain: string, timeoutMs?: number, proxy?: string): Promise<string[]> => {
   try {
-    const res = await fetchUrl(
-      `https://sourcegraph.com/.api/search/stream?q=context:global+${encodeURIComponent(`"${domain}"`)}+count:200&v=V3&t=literal&display=100`,
-      { timeoutMs: timeoutMs ?? 15000, proxy },
-    );
+    const res = await request(`https://sourcegraph.com/.api/search/stream?q=context:global+${encodeURIComponent(`"${domain}"`)}+count:200&v=V3&t=literal&display=100`, { timeoutMs: timeoutMs ?? 15000, proxy });
     if (res.status !== 200) return [];
     const out = new Set<string>();
     // SSE lines: data: [...] with repo/path content events; hostnames appear in matches
@@ -95,10 +89,7 @@ const sourcegraphQuery = async (domain: string, timeoutMs?: number, proxy?: stri
 
 const crtShQuery = async (domain: string, timeoutMs?: number, proxy?: string): Promise<string[]> => {
   try {
-    const res = await fetchUrl(
-      `https://crt.sh/?q=%25.${domain}&output=json`,
-      { timeoutMs: timeoutMs ?? 20000, proxy },
-    );
+    const res = await request(`https://crt.sh/?q=%25.${domain}&output=json`, { timeoutMs: timeoutMs ?? 20000, proxy });
     if (res.status !== 200) return certSpotterQuery(domain, timeoutMs, proxy);
     const out = new Set<string>();
     for (const m of res.body.matchAll(/"common_name"\s*:\s*"([^"]+)"/g)) out.add(m[1]!.toLowerCase());

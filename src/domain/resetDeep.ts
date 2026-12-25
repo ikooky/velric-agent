@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request as requestHttp, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Password-reset depth beyond "does it send mail": host-header poisoning,
@@ -66,30 +66,28 @@ export const probeResetDeep = async (input: ResetInput): Promise<ResetResult> =>
   const ct = contentTypeOf(input.bodyTemplate);
   const hdrs = (extra?: Record<string, string>): Record<string, string> => ({ "content-type": ct, ...(input.headers ?? {}), ...(extra ?? {}) });
   const isJson = ct.includes("json");
-  const request = async (extra?: Record<string, string>, email = input.email): Promise<{ status: number; body: string }> => {
-    const r = await fetchUrl(input.requestUrl, {
-      method: "POST", body: input.bodyTemplate.replaceAll("{EMAIL}", isJson ? email : encodeURIComponent(email)),
-      headers: hdrs(extra), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024,
-    });
+  const get = (url: string, o: { method?: string; body?: string; headers: Record<string, string>; proxy?: string; timeoutMs?: number; maxBytes?: number }): Promise<FetchResult> => requestHttp(url, { ...o, headers: { "content-type": ct, ...(input.headers ?? {}), ...o.headers } });
+  const send = async (extra?: Record<string, string>, email = input.email): Promise<{ status: number; body: string }> => {
+    const r = await requestHttp(input.requestUrl, { method: "POST", body: input.bodyTemplate.replaceAll("{EMAIL}", isJson ? email : encodeURIComponent(email)), headers: hdrs(extra), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
     return { status: r.status, body: r.body };
   };
 
-  const baseline = await request();
+  const baseline = await send();
   const probes: ResetProbe[] = [];
 
   // Host-header poisoning: same request must carry the attacker host into the
   // delivered link. Measured as "request still accepted" — the link itself
   // lives in the mail (host-poison covers reflection separately).
-  const xfh = await request({ "x-forwarded-host": HOST_CANARY });
+  const xfh = await send({ "x-forwarded-host": HOST_CANARY });
   probes.push({ name: "host-header-poison", status: xfh.status, verdict: xfh.status === baseline.status ? "poison-suspect" : "safe", evidence: `x-forwarded-host canary answered ${xfh.status} (baseline ${baseline.status})` });
-  const hostHdr = await request({ host: HOST_CANARY });
+  const hostHdr = await send({ host: HOST_CANARY });
   probes.push({ name: "host-header-raw", status: hostHdr.status, verdict: hostHdr.status === baseline.status ? "poison-suspect" : "safe", evidence: `Host: ${HOST_CANARY} answered ${hostHdr.status}` });
 
   // Email alias: +tag must not change the account but often bypasses the
   // "already requested" throttle.
   const [local, domain] = input.email.split("@");
   const alias = `${local}+velric@${domain ?? "example.com"}`;
-  const aliasRes = await request(undefined, alias);
+  const aliasRes = await send(undefined, alias);
   probes.push({ name: "email-alias", status: aliasRes.status, verdict: aliasRes.status >= 200 && aliasRes.status < 300 ? "alias-accepted" : "safe", evidence: `${alias} → ${aliasRes.status}` });
 
   let tokenShape: string | undefined;
@@ -100,7 +98,7 @@ export const probeResetDeep = async (input: ResetInput): Promise<ResetResult> =>
     probes.push({ name: "token-shape", status: 0, verdict: a.verdict, evidence: a.shape });
     if (input.submitUrl) {
       const resetUrl = input.submitUrl.replaceAll("{TOKEN}", encodeURIComponent(input.token));
-      const page = await fetchUrl(resetUrl, { headers: input.headers ?? {}, maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+      const page = await get(resetUrl, { headers: input.headers ?? {}, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
       for (const m of page.body.matchAll(/(?:src|href)="(https?:\/\/[^"/]+)/g)) {
         const host = m[1]?.replace(/^https?:\/\//, "");
         if (host && !refererHosts.includes(host)) refererHosts.push(host);
@@ -112,8 +110,8 @@ export const probeResetDeep = async (input: ResetInput): Promise<ResetResult> =>
       if (input.loginUrl) {
         const pass1 = `Velric!${Date.now().toString(36)}a`;
         const pass2 = `Velric!${Date.now().toString(36)}b`;
-        const doReset = (pass: string) => fetchUrl(resetUrl, { method: "POST", body: input.bodyTemplate.trim().startsWith("{") ? JSON.stringify({ token: input.token, password: pass }) : `token=${encodeURIComponent(input.token ?? "")}&password=${encodeURIComponent(pass)}`, headers: hdrs(), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 128 * 1024 });
-        const login = (pass: string) => fetchUrl(input.loginUrl!.replaceAll("{EMAIL}", encodeURIComponent(input.email)).replaceAll("{PASS}", encodeURIComponent(pass)), { method: "POST", headers: hdrs(), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 128 * 1024 });
+        const doReset = (pass: string) => get(resetUrl, { method: "POST", body: input.bodyTemplate.trim().startsWith("{") ? JSON.stringify({ token: input.token, password: pass }) : `token=${encodeURIComponent(input.token ?? "")}&password=${encodeURIComponent(pass)}`, headers: hdrs(), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 128 * 1024 });
+        const login = (pass: string) => get(input.loginUrl!.replaceAll("{EMAIL}", encodeURIComponent(input.email)).replaceAll("{PASS}", encodeURIComponent(pass)), { method: "POST", headers: hdrs(), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 128 * 1024 });
         const r1 = await doReset(pass1);
         const l1 = await login(pass1);
         const r2 = await doReset(pass2);

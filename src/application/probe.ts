@@ -1,6 +1,6 @@
 import { tlsCertificate } from "../domain/tlsAudit.js";
 
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 
 const TITLE_RE = /<title[^>]*>([\s\S]*?)<\/title>/i;
 
@@ -75,17 +75,7 @@ export const httpProbe = async (input: {
   readonly rejectUnauthorized?: boolean;
 }): Promise<ProbeResult> => {
   const started = Date.now();
-  const res = await fetchUrl(input.url, {
-    cookie: input.cookie,
-    proxy: input.proxy,
-    timeoutMs: input.timeoutMs,
-    maxBytes: input.maxBytes,
-    headers: input.headers,
-    redirect: input.redirect,
-    method: input.method,
-    body: input.body,
-    signal: input.signal, rejectUnauthorized: input.rejectUnauthorized,
-  });
+  const res = await request(input.url, { proxy: input.proxy, timeoutMs: input.timeoutMs, maxBytes: input.maxBytes, headers: input.headers, method: input.method, body: input.body, signal: input.signal, rejectUnauthorized: input.rejectUnauthorized, identity: { kind: "cookie", value: input.cookie } as const });
   const titleMatch = res.body.match(TITLE_RE);
   const title = titleMatch
     ? titleMatch[1]!.replace(/\s+/g, " ").trim().slice(0, 200)

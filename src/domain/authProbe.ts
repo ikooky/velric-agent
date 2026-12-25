@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -77,7 +77,7 @@ export const probeAuth = async (input: AuthProbeInput): Promise<AuthProbeResult>
         continue; // relative path without origin — unusable here
       }
       // GET only: safe read probes for surface classification.
-      const anon = await fetchUrl(full, { ...opts, method: "GET" });
+      const anon = await request(full, { ...opts, method: "GET" });
       if (anon.status === 0) continue;
       const anonOk = anon.status >= 200 && anon.status < 300;
       const anonAuthish = anon.status === 401 || anon.status === 403;
@@ -93,7 +93,7 @@ export const probeAuth = async (input: AuthProbeInput): Promise<AuthProbeResult>
         else ambiguous.push({ url: full, anonStatus: anon.status, note: `status ${anon.status}` });
         continue;
       }
-      const auth = await fetchUrl(full, { ...opts, method: "GET", cookie: input.cookie });
+      const auth = await request(full, { ...opts, method: "GET", identity: { kind: "cookie", value: input.cookie } as const });
       const authOk = auth.status >= 200 && auth.status < 300;
       if (anonOk) anonymous.push({ url: full, status: anon.status });
       else if (!anonOk && authOk) authRequired.push({ url: full, anonStatus: anon.status, authStatus: auth.status });
@@ -166,7 +166,7 @@ export const prescreenIdor = async (input: IdorInput): Promise<IdorResult> => {
     .filter((x) => x.idFields.length > 0)
     .slice(0, input.maxEndpoints ?? 15);
 
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, cookie: input.cookie };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, identity: { kind: "cookie", value: input.cookie } as const };
   const candidates: IdorResult["candidates"] = [];
 
   for (const { e, idFields } of targets) {
@@ -177,13 +177,13 @@ export const prescreenIdor = async (input: IdorInput): Promise<IdorResult> => {
       // Recorded query may carry the original value.
       const original = base.searchParams.get(name) ?? "1";
       base.searchParams.set(name, original);
-      const orig = await fetchUrl(base.toString(), { ...opts, method: "GET" });
+      const orig = await request(base.toString(), { ...opts, method: "GET" });
       if (orig.status === 0 || orig.status >= 400) continue;
       const origFp = `${orig.status}:${orig.sha256.slice(0, 16)}`;
       // Variant: numeric neighbor (cheap, deterministic).
       const shifted = String((Number(original) || 1) + 1);
       base.searchParams.set(name, shifted);
-      const vari = await fetchUrl(base.toString(), { ...opts, method: "GET" });
+      const vari = await request(base.toString(), { ...opts, method: "GET" });
       if (vari.status === 0) continue;
       const variFp = `${vari.status}:${vari.sha256.slice(0, 16)}`;
       candidates.push({

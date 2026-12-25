@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Host-header / password-reset poisoning surface: injectable Host,
@@ -46,7 +46,7 @@ export const probeHostPoison = async (input: HostPoisonInput): Promise<HostPoiso
   const poisoned: PoisonCase[] = [];
   for (const v of vectors) {
     try {
-      const r = await fetchUrl(input.url, { headers: { ...(input.headers ?? {}), ...v.headers }, cookie: input.cookie, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, maxAttempts: 1 });
+      const r = await request(input.url, { headers: { ...(input.headers ?? {}), ...v.headers }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
       const where: string[] = [];
       if (r.body.includes(canary)) where.push("body");
       for (const [hk, hv] of Object.entries(r.headers)) if (String(hv).includes(canary)) where.push(`header:${hk}`);

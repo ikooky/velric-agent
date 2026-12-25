@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Open redirect + path traversal surface: redirect parameter differential
@@ -88,7 +88,7 @@ export const probeRedirectTraversal = async (input: RtInput): Promise<RtResult> 
       u.searchParams.set(p, pl.value);
       let rc: RedirectCase;
       try {
-        const r = await fetchUrl(u.toString(), { cookie: input.cookie, headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, redirect: "manual" });
+        const r = await request(u.toString(), { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
         const loc = r.headers["location"] ?? r.headers["Location"];
         if (r.status >= 300 && r.status < 400 && loc) {
           let verdict: RedirectCase["verdict"] = "redirects-internal";
@@ -111,7 +111,7 @@ export const probeRedirectTraversal = async (input: RtInput): Promise<RtResult> 
     for (const enc of traversalEncodings) {
       const u = t.make(enc.value);
       try {
-        const r = await fetchUrl(u, { cookie: input.cookie, headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+        const r = await request(u, { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
         const body = r.body;
         const etcdLike = /root:[x*!]?:0:0:|daemon:.*:\/usr\/sbin\/nolist|bin:.*:\/bin\/|www-data:|"dependencies"|"main":|"scripts"|Congratulations[^<]{0,40}(?:egg|challenge)|"#!\/usr\/bin\/env/i.test(body);
         const tc: TraversalCase = { url: u.slice(0, 180), param: t.param, encoding: enc.name, payload: enc.value, status: r.status, length: r.bytes, etcdLike };

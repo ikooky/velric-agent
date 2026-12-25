@@ -150,11 +150,11 @@ export const runAutoPipeline = async (input: AutoInput): Promise<AutoResult> => 
 
   // ---- Stage 2: classify SPA vs MPA (fetch entry HTML once) ----
   // heuristic: heavy <script src> bundle + SPA framework markers → SPA; else MPA
-  const { fetchUrl } = await import("../core/http.js");
+  const { request } = await import("../core/http.js");
   const base = /^https?:\/\//i.test(input.seed) ? input.seed : `https://${input.seed}`;
   let mode: "spa" | "mpa" = "mpa";
   try {
-    const res = await fetchUrl(base, { proxy: input.proxy, cookie: input.cookie, timeoutMs: input.timeoutMs ?? 20000 });
+    const res = await request(base, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 20000, identity: { kind: "cookie", value: input.cookie } as const });
     const html = res.body;
     const scripts = (html.match(/<script[^>]+src=/gi) ?? []).length;
     const spaMark = /__NUXT__|__NEXT_DATA__|data-v-app|ng-app/i.test(html);
@@ -537,14 +537,8 @@ export const runAutoPipeline = async (input: AutoInput): Promise<AutoResult> => 
     // GraphQL introspection probe (deterministic, one POST)
     try {
       const gqlUrl = new URL("/graphql", base).href;
-      const { fetchUrl } = await import("../core/http.js");
-      const intro = await fetchUrl(gqlUrl, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: "{ __schema { queryType { name } } }" }),
-        timeoutMs: 8000,
-        proxy: input.proxy,
-      });
+      const { request } = await import("../core/http.js");
+      const intro = await request(gqlUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "{ __schema { queryType { name } } }" }), timeoutMs: 8000, proxy: input.proxy });
       // 'errors' alone is NOT evidence of a GraphQL endpoint — 200+errors is
       // the standard GraphQL AUTH-FAILURE shape; require schema structure.
       const looksGql = intro.status === 200 && /__schema|queryType/.test(intro.body);

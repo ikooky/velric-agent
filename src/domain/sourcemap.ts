@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join, dirname, resolve, relative, isAbsolute } from "node:path";
 import { readdir, readFile } from "node:fs/promises";
@@ -91,7 +91,7 @@ export const detectSourceMaps = async (input: SourceMapInput): Promise<SourceMap
       let mapText = local ? await readFile(local, "utf8").catch(() => null) : null;
       let from = local ?? candidate;
       if (mapText === null && remote) {
-        const r = await fetchUrl(remote, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, redirect: "manual", maxBytes: 16 * 1024 * 1024 });
+        const r = await request(remote, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, maxBytes: 16 * 1024 * 1024 });
         if (r.status === 200 && r.complete !== false && !r.truncated && !r.error) { mapText = r.body; from = remote; }
       }
       const count = mapText === null ? null : validMap(mapText);
@@ -139,7 +139,7 @@ export const fetchWayback = async (input: WaybackInput): Promise<WaybackResult> 
     // domain, so an empty success is treated as suspect).
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await new Promise((r) => setTimeout(r, 2000 * attempt));
-      last = await fetchUrl(cdxUrl, { timeoutMs: input.timeoutMs ?? 90000, proxy: input.proxy });
+      last = await request(cdxUrl, { timeoutMs: input.timeoutMs ?? 90000, proxy: input.proxy });
       if (last.status === 200 && last.body.trim() !== "") return last;
     }
     return last;

@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { normalizeBody, charSimilarity } from "../core/text.js";
 import { writeArtifact } from "../core/artifacts.js";
 
@@ -36,7 +36,7 @@ export interface HppResult {
 }
 
 const sig = async (u: string, cookie?: string, headers?: Record<string, string>, proxy?: string, timeoutMs?: number): Promise<{ status: number; body: string }> => {
-  const r = await fetchUrl(u, { cookie, headers, proxy, timeoutMs: timeoutMs ?? 15000 });
+  const r = await request(u, { headers, proxy, timeoutMs: timeoutMs ?? 15000, identity: { kind: "cookie", value: cookie } as const });
   return { status: r.status, body: r.body.slice(0, 4000) };
 };
 

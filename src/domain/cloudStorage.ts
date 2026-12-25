@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Cloud object-storage exposure: anonymous bucket listing, object reads and
@@ -69,11 +69,11 @@ export const probeCloudStorage = async (input: StorageInput): Promise<StorageRes
     const provider = input.provider ?? detectProvider(bucket);
     let region: string | undefined;
     let listUrl = urlFor(provider, bucket, region, input.endpoint);
-    let r = await fetchUrl(listUrl, { maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+    let r = await request(listUrl, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
     if (provider === "aws" && r.status === 301 && r.headers["x-amz-bucket-region"]) {
       region = r.headers["x-amz-bucket-region"];
       listUrl = urlFor(provider, bucket, region, input.endpoint);
-      r = await fetchUrl(listUrl, { maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+      r = await request(listUrl, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
     }
     const listing = /ListBucketResult|<EnumerationResults/.test(r.body);
     if (r.status >= 200 && r.status < 300 && listing) {
@@ -86,12 +86,12 @@ export const probeCloudStorage = async (input: StorageInput): Promise<StorageRes
           : provider === "azure"
             ? `https://${bucket.split("/")[0]}.blob.core.windows.net/${bucket.split("/")[1]}/${CANARY}`
             : `https://${bucket}.s3.${region && region !== "us-east-1" ? `${region}.` : ""}amazonaws.com/${CANARY}`;
-        const put = await fetchUrl(putUrl, { method: "PUT", body: `velric ${new Date().toISOString()}`, maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 64 * 1024 });
+        const put = await request(putUrl, { method: "PUT", body: `velric ${new Date().toISOString()}`, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 64 * 1024 });
         if (put.status >= 200 && put.status < 300) {
-          const back = await fetchUrl(putUrl, { maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 64 * 1024 });
+          const back = await request(putUrl, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 64 * 1024 });
           f.state = back.status === 200 ? "write-enabled" : "public-list";
           f.evidence += back.status === 200 ? `; PUT+GET ${CANARY} succeeded` : `; PUT ${put.status}`;
-          await fetchUrl(putUrl, { method: "DELETE", maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 16 * 1024 });
+          await request(putUrl, { method: "DELETE", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 16 * 1024 });
         } else {
           f.evidence += `; PUT ${put.status}`;
         }

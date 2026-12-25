@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { unwrapEnvelopeBody } from "./envelopeBreak.js";
 
@@ -61,11 +61,7 @@ const findToken = (body: string): { field: string; prefix: string } | null => {
   } catch { return null; }
 };
 
-const post = (input: DeviceLoginInput, body: string, json: boolean): ReturnType<typeof fetchUrl> => fetchUrl(input.url, {
-  method: "POST", body,
-  headers: { "content-type": json ? "application/json" : "application/x-www-form-urlencoded", ...(input.headers ?? {}) },
-  maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12_000, maxBytes: 512 * 1024,
-});
+const post = (input: DeviceLoginInput, body: string, json: boolean)=> request(input.url, { method: "POST", body, headers: { "content-type": json ? "application/json" : "application/x-www-form-urlencoded", ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12_000, maxBytes: 512 * 1024 });
 
 export const probeDeviceLogin = async (input: DeviceLoginInput): Promise<DeviceLoginResult> => {
   const working: DeviceLoginTry[] = [];

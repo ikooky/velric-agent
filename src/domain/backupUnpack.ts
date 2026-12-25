@@ -1,5 +1,5 @@
 import { inflateRawSync, gunzipSync } from "node:zlib";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { scanSecrets } from "./secrets.js";
 
@@ -108,7 +108,7 @@ export const unpackBackups = async (input: BackupUnpackInput): Promise<BackupUnp
   for (const raw of input.urls.slice(0, 20)) {
     let url: URL;
     try { url = new URL(raw); if (!/^https?:$/.test(url.protocol) || url.username || url.password) continue; } catch { continue; }
-    const r = await fetchUrl(url.href, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 20000, raw: true, redirect: "manual", maxBytes: Math.min(32 * 1024 * 1024, 128 * 1024 * 1024 - downloaded) });
+    const r = await request(url.href, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 20000, raw: true, maxBytes: Math.min(32 * 1024 * 1024, 128 * 1024 * 1024 - downloaded) });
     downloaded += r.bytes;
     if (r.status !== 200 || r.complete === false || r.truncated || r.error || !r.rawBuffer) { failures.push({ url: raw, reason: r.error ?? "download incomplete or non-200" }); continue; }
     processed++;

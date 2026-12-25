@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { normalizeBody, charSimilarity } from "../core/text.js";
 import { writeArtifact } from "../core/artifacts.js";
 
@@ -45,7 +45,7 @@ const VECTORS: { vector: string; payload: Record<string, unknown> }[] = [
 export const probePrototype = async (input: ProtoInput): Promise<ProtoResult> => {
   const method = input.method ?? "POST";
   const send = async (body: string): Promise<{ status: number; body: string }> => {
-    const r = await fetchUrl(input.url, { method, body, cookie: input.cookie, headers: { "content-type": "application/json", ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+    const r = await request(input.url, { method, body, headers: { "content-type": "application/json", ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
     return { status: r.status, body: r.body.slice(0, 3000) };
   };
   const baseBody = input.bodyTemplate ?? "{}";

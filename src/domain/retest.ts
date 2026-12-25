@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { readJson, writeJson, withRootLock } from "../core/storage.js";
 import { withExecution } from "../core/execution.js";
 import { loadGraph, saveGraph } from "../application/graph.js";
@@ -83,9 +83,7 @@ export const runRetest = async (input: {
     return {finding:f,runId:(await loadGraph(input.root)).runId};
   });
   const f=snapshot.finding;
-  const r=await withExecution({tool:"finding_retest",runId:snapshot.runId,ledgerRoot:input.root},()=>fetchUrl(f.poc.url,{
-    method:f.poc.method,headers:f.poc.headers,body:f.poc.body,proxy:input.proxy,timeoutMs:input.timeoutMs??15000,maxBytes:input.maxBytes??4*1024*1024,raw:true,redirect:"manual",
-  }));
+  const r=await withExecution({tool:"finding_retest",runId:snapshot.runId,ledgerRoot:input.root},()=>request(f.poc.url, { method:f.poc.method, headers:f.poc.headers, body:f.poc.body, proxy:input.proxy, timeoutMs:input.timeoutMs??15000, maxBytes:input.maxBytes??4*1024*1024, raw:true }));
   const bytes=r.rawBuffer??Buffer.from(r.body,"utf8"), body=bytes.toString("utf8");
   const complete=r.complete===true && !r.truncated && !r.error && r.status>=100 && r.status<=599;
   const trustworthy=complete && !(r.status>=300 && r.status<400) && r.status!==429 && r.status<500;

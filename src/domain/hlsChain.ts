@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact, artifactPath, ensureDir } from "../core/artifacts.js";
 import { createDecipheriv } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -79,7 +79,7 @@ const resolveUri = (ref: string, base: string): string => {
 const get = async (url: string, input: HlsChainInput, raw: boolean): Promise<{ status: number; body: string; buf: Buffer; complete: boolean }> => {
   const headers: Record<string, string> = { ...(input.headers ?? {}) };
   if (input.token) headers.authorization = input.token;
-  const r = await fetchUrl(url, { headers, maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 20_000, maxBytes: 64 * 1024 * 1024, raw });
+  const r = await request(url, { headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 20_000, maxBytes: 64 * 1024 * 1024, raw });
   // raw mode: rawBuffer is authoritative, never rebuild binary from a decoded string.
   return { status: r.status, body: r.body, buf: raw ? (r.rawBuffer ?? Buffer.alloc(0)) : Buffer.from(r.body, "utf8"), complete: r.complete === true };
 };

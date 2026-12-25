@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { charSimilarity, normalizeBody } from "../core/text.js";
 
@@ -72,13 +72,10 @@ export const probePathBypass = async (input: PathBypassInput): Promise<PathBypas
   const target = new URL(input.protectedUrl);
   const origin = target.origin;
   const path = `${target.pathname}${target.search}`;
-  const get = (url: string, headers?: Record<string, string>) => fetchUrl(url, {
-    headers: { ...(input.headers ?? {}), ...(headers ?? {}) },
-    maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024, cookie: input.cookie,
-  });
+  const get = (url: string, headers?: Record<string, string>) => request(url, { headers: { ...(input.headers ?? {}), ...(headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024, identity: { kind: "cookie", value: input.cookie } as const });
 
   const denied = await get(input.protectedUrl);
-  const soft = await fetchUrl(`${origin}/velric-soft404-${Date.now().toString(36)}`, { maxAttempts: 1, redirect: "follow", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
+  const soft = await request(`${origin}/velric-soft404-${Date.now().toString(36)}`, { mode: "fetch", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
   const deniedNorm = normalizeBody(denied.body);
   const softNorm = normalizeBody(soft.body);
 

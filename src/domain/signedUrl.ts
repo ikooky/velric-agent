@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Signed-URL enforcement: does the storage backend really verify the
@@ -46,7 +46,7 @@ export const probeSignedUrl = async (input: SignedUrlInput): Promise<SignedUrlRe
   const u = new URL(input.url);
   const signed = [...u.searchParams.keys()].some((k) => SIG_KEYS.includes(k) || EXPIRY_KEYS.includes(k));
   const cases: SignedCase[] = [];
-  const get = (url: string) => fetchUrl(url, { maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+  const get = (url: string) => request(url, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
   const realContent = (status: number, body: string): boolean => status >= 200 && status < 300 && !ERROR_BODY.test(body);
 
   const base = await get(u.href);

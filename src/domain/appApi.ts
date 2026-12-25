@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { unwrapEnvelope } from "./envelopeBreak.js";
 
@@ -98,12 +98,7 @@ export const callAppApi = async (input: AppApiInput): Promise<AppApiResult> => {
     if (call.token) headers.authorization = call.token;
     if (call.body) headers["content-type"] ??= "application/json";
     const t0 = Date.now();
-    const r = await fetchUrl(call.url, {
-      method: call.method ?? (call.body ? "POST" : "GET"),
-      body: call.body,
-      headers,
-      maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12_000, maxBytes: 2 * 1024 * 1024,
-    });
+    const r = await request(call.url, { method: call.method ?? (call.body ? "POST" : "GET"), body: call.body, headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12_000, maxBytes: 2 * 1024 * 1024 });
     const ms = Date.now() - t0;
     let decrypted: unknown;
     let decryptError: string | undefined;

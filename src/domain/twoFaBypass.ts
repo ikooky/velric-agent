@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { SessionJar } from "../core/credentials.js";
 
@@ -64,7 +64,7 @@ export const probeTwoFaBypass = async (input: TwoFaInput): Promise<TwoFaResult> 
   const doCall = async (url: string, method: string, body?: string, bearer = false): Promise<{ status: number; body: string; setCookies: readonly string[]; headers: Record<string, string> }> => {
     const h: Record<string, string> = { ...hdrs(), ...jar.headers(url) };
     if (bearer && tmpToken) h.authorization = `Bearer ${tmpToken}`;
-    const r = await fetchUrl(url, { method, body, headers: h, maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+    const r = await request(url, { method, body, headers: h, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
     if (r.setCookies?.length) jar.update(url, r.setCookies);
     if (r.headers.location) jar.update(new URL(r.headers.location, url).href, r.setCookies ?? []);
     return { status: r.status, body: r.body, setCookies: r.setCookies ?? [], headers: r.headers };

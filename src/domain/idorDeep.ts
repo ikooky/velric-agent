@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { normalizeBody, charSimilarity } from "../core/text.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -118,7 +118,7 @@ const stripCredentialHeaders = (headers?: Record<string, string>): Record<string
 
 export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResult> => {
   await mkdir(input.outputRoot, { recursive: true });
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, cookie: input.cookie, headers: input.headers };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
   const objectIds = input.objectIds ?? [];
 
   const targets = input.endpoints
@@ -152,19 +152,19 @@ export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResul
       // caller explicitly opted in (same gate as massAssign/replayTamper).
       if (id.kind === "body" && !["GET", "HEAD", "OPTIONS"].includes(method) && input.applyBodyIdor !== true && input.writeMode !== true) continue;
       const baseBody = id.kind === "body" ? JSON.stringify({ [id.name]: original }) : undefined;
-      const baseCall = await fetchUrl(url.toString(), { ...opts, method, body: baseBody });
+      const baseCall = await request(url.toString(), { ...opts, method, body: baseBody });
       if (baseCall.status === 0 || baseCall.status >= 400) continue;
       const baseFp = `${baseCall.status}:${baseCall.sha256?.slice(0, 16) ?? ""}`;
       // Baseline stability: fetch the SAME url twice — if the body hash moves
       // between two identical requests the endpoint embeds per-request noise
       // (timestamp/nonce/render id) and raw-hash differentials are worthless;
       // degrade to status-only verdicts for this endpoint.
-      const baseCall2 = await fetchUrl(url.toString(), { ...opts, method, body: baseBody });
+      const baseCall2 = await request(url.toString(), { ...opts, method, body: baseBody });
       const noisy = baseCall2.status === baseCall.status && (baseCall2.sha256?.slice(0, 16) ?? "") !== (baseCall.sha256?.slice(0, 16) ?? "");
 
       // Deno-refs: three-reference oracle (Auto-IDOR) needs the anonymous
       // "correct denial" reference for the SAME object the baseline owns.
-      const deniedRef = await fetchUrl(url.toString(), { ...opts, method, body: baseBody, cookie: undefined, headers: stripCredentialHeaders(input.headers) });
+      const deniedRef = await request(url.toString(), { ...opts, method, body: baseBody, headers: stripCredentialHeaders(input.headers), identity: { kind: "cookie", value: undefined } as const });
       let deniedRefBody: string | null = deniedRef.status >= 200 && deniedRef.status < 300 ? deniedRef.body : null;
 
       for (const v of variantsOf(original, objectIds)) {
@@ -183,7 +183,7 @@ export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResul
         // write-IDOR mode: attempt mutation instead of read; verify via read-back
         if (input.writeMode === true) {
           const wBody = JSON.stringify({ ...(input.writePayload ?? { message: "IDOR-WRITE-PROBE" }), ...(id.kind === "body" ? { [id.name]: v } : {}) });
-          const w = await fetchUrl(target, { ...opts, method: input.writeMethod ?? "PATCH", body: wBody, headers: { "content-type": "application/json", ...(opts.headers ?? {}) } });
+          const w = await request(target, { ...opts, method: input.writeMethod ?? "PATCH", body: wBody, headers: { "content-type": "application/json", ...(opts.headers ?? {}) } });
           // 服务器自证: modified/updated/matched 计数字段 > 0 (Mongo/ORM写响应)
           let writeCount = 0;
           try { const wj = JSON.parse(w.body) as Record<string, unknown>; for (const k of ["modified", "updated", "matched", "n", "ok"]) { const n = Number(wj[k]); if (Number.isFinite(n)) { writeCount = Math.max(writeCount, n); } } if (typeof wj["status"] === "string" && wj["status"] === "success") writeCount = Math.max(writeCount, 1); } catch { /* non-JSON */ }
@@ -191,7 +191,7 @@ export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResul
           candidates.push({ url: target, method: input.writeMethod ?? "PATCH", param: id.kind === "path" ? `segment:${original}` : id.name, location: id.kind, original, variant: v, originalStatus: baseCall.status, variantStatus: w.status, contentDiff: mutated, verdict: mutated ? "idor-confirmed-write" : (w.status === 401 || w.status === 403 ? "denied" : w.status === 404 ? "not-found" : "same-response") });
           continue;
         }
-        const r = await fetchUrl(target, { ...opts, method, body });
+        const r = await request(target, { ...opts, method, body });
         if (r.status === 0) continue;
         const fp = `${r.status}:${r.sha256?.slice(0, 16) ?? ""}`;
         const common = { url: target, method: e.method, param: id.kind === "path" ? `segment:${original}` : id.name, location: id.kind, original, variant: v, originalStatus: baseCall.status, variantStatus: r.status };

@@ -1,6 +1,6 @@
 import { connect } from "node:net";
 import { lookup as dnsLookup } from "node:dns/promises";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Unauthenticated infrastructure services — the direct "backstage" class of
@@ -150,7 +150,7 @@ const httpService = async (
   for (const step of steps) {
     const headers: Record<string, string> = {};
     if (step.basic) headers.authorization = `Basic ${Buffer.from(step.basic).toString("base64")}`;
-    const r = await fetchUrl(`http://${host}:${port}${step.path}`, { headers, maxAttempts: 1, redirect: "manual", timeoutMs, proxy, maxBytes: 512 * 1024 });
+    const r = await request(`http://${host}:${port}${step.path}`, { headers, timeoutMs, proxy, maxBytes: 512 * 1024 });
     if (r.status === 0) continue;
     anyAlive = true;
     if (step.ok.includes(r.status) && (!step.marker || step.marker.test(r.body))) {

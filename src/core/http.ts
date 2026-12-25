@@ -196,7 +196,8 @@ const fetchOnce = async (url: string, options: FetchOptions): Promise<FetchResul
 export type Identity =
   | { readonly kind: "none" }
   | { readonly kind: "bearer"; readonly value: string }
-  | { readonly kind: "cookie"; readonly value: string }
+  /** value undefined/empty → anonymous (callers pass `input.cookie` straight through). */
+  | { readonly kind: "cookie"; readonly value: string | undefined }
   | { readonly kind: "header"; readonly value: string }
   | { readonly kind: "headers"; readonly value: Readonly<Record<string, string>> };
 
@@ -227,7 +228,7 @@ const identityHeaders = (id: Identity | undefined): Record<string, string> => {
   if (!id || id.kind === "none") return {};
   if (id.kind === "headers") return { ...id.value };
   if (id.kind === "bearer") return { authorization: id.value.startsWith("Bearer ") || id.value.startsWith("bearer ") ? id.value : `Bearer ${id.value}` };
-  if (id.kind === "cookie") return { cookie: id.value };
+  if (id.kind === "cookie") return id.value ? { cookie: id.value } : {};
   // Full header line "Name: value" (any name); bare values fall back to the
   // credential heuristic (authorization: / Bearer / cookie).
   const m = /^([A-Za-z0-9-]+)\s*:\s*(.*)$/.exec(id.value);

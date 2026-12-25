@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { charSimilarity, normalizeBody } from "../core/text.js";
 
@@ -51,10 +51,7 @@ const authHeaders = (input: EntBypassInput, extra?: Record<string, string>): Rec
   return h;
 };
 
-const get = (url: string, input: EntBypassInput, extra?: { headers?: Record<string, string>; anon?: boolean }) => fetchUrl(url, {
-  headers: authHeaders(input, extra?.headers),
-  maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 1024 * 1024,
-});
+const get = (url: string, input: EntBypassInput, extra?: { headers?: Record<string, string>; anon?: boolean }) => request(url, { headers: authHeaders(input, extra?.headers), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 1024 * 1024 });
 
 const findPlan = (body: string): string => {
   try {
@@ -77,10 +74,7 @@ export const probeEntitlementBypass = async (input: EntBypassInput): Promise<Ent
   const verdicts: EntProbe[] = [];
 
   // 1) anonymous access — does the backend even look at the session?
-  const anon = await fetchUrl(input.premiumUrl, {
-    headers: { ...(input.headers ?? {}), accept: "text/html,application/json" },
-    maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 1024 * 1024,
-  });
+  const anon = await request(input.premiumUrl, { headers: { ...(input.headers ?? {}), accept: "text/html,application/json" }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 1024 * 1024 });
   const anonJson = /json/i.test(anon.contentType) || /^[\s[{]/.test(anon.body);
   const anonLooksLikeLogin = !anonJson && anon.status === 200 && LOGIN_MARKERS.test(anon.body) && !PAYWALL_MARKERS.test(anon.body);
   if (anon.status >= 200 && anon.status < 300 && !anonLooksLikeLogin) {

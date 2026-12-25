@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchResult } from "../core/http.js";
+import { type FetchResult, request } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { randomUUID } from "node:crypto";
 
@@ -82,9 +82,9 @@ export const stableDiscoverySignatures = (responses: readonly FetchResult[]): Se
 
 export const probePaths = async (input: PathProbeInput): Promise<PathProbeResult> => {
   const base = discoveryOrigin(input.baseUrl);
-  const opts = { cookie: input.cookie, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, redirect: "manual" as const };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, identity: { kind: "cookie", value: input.cookie } as const };
   const baselines: FetchResult[] = [];
-  for (let i = 0; i < 3; i++) baselines.push(await fetchUrl(new URL(`/zzqq-${randomUUID()}`, base).href, opts));
+  for (let i = 0; i < 3; i++) baselines.push(await request(new URL(`/zzqq-${randomUUID()}`, base).href, opts));
   const stable = stableDiscoverySignatures(baselines);
   const soft = baselines.find(r => stable.has(discoverySignature(r)));
   const paths = input.paths ?? SENSITIVE_PATHS;
@@ -95,7 +95,7 @@ export const probePaths = async (input: PathProbeInput): Promise<PathProbeResult
       const p = paths[cursor++];
       const url = p === undefined ? null : discoveryUrl(base, p);
       if (!url) continue;
-      const r = await fetchUrl(url, opts); probed++;
+      const r = await request(url, opts); probed++;
       if (!r.status || r.status === 404 || r.status === 410 || r.complete === false || r.truncated || r.error) continue;
       const signature = discoverySignature(r);
       // Soft-404 exclusion applies to ANY status: catch-all 3xx-to-login and

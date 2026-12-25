@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { normalizeBody, charSimilarity } from "../core/text.js";
 import { writeArtifact } from "../core/artifacts.js";
 
@@ -43,7 +43,7 @@ export const probeRoleEscalation = async (input: RoleInput): Promise<RoleResult>
   const method = input.method ?? "POST";
   const fields = [...new Set([...(input.fields ?? []), ...ROLE_FIELDS])];
   const send = async (body: string | undefined): Promise<{ status: number; body: string }> => {
-    const r = await fetchUrl(input.url, { method, body, cookie: input.cookie, headers: input.bodyTemplate || body ? { "content-type": "application/json", ...(input.headers ?? {}) } : input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+    const r = await request(input.url, { method, body, headers: input.bodyTemplate || body ? { "content-type": "application/json", ...(input.headers ?? {}) } : input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
     return { status: r.status, body: r.body.slice(0, 3000) };
   };
   let template: Record<string, unknown> = {};

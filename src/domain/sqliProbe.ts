@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import {normalizeBody, charSimilarity, escapeRegex} from "../core/text.js";
 import { writeArtifact } from "../core/artifacts.js";
 
@@ -58,7 +58,7 @@ export const probeSqli = async (input: SqliInput): Promise<SqliResult> => {
   const send = async (payload: string): Promise<SqliCase> => {
     const { url, body } = build(payload);
     const t0 = Date.now();
-    const r = await fetchUrl(url, { method, body, cookie: input.cookie, headers: body ? { "content-type": "application/json", ...hdrs } : hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, maxAttempts: 1 });
+    const r = await request(url, { method, body, headers: body ? { "content-type": "application/json", ...hdrs } : hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
     const ms = Date.now() - t0;
     return { payload, technique: "", status: r.status, ms, len: r.bytes, signal: ERR_SIG.test(r.body) ? "error-signature" : null };
   };

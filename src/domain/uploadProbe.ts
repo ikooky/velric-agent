@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** File-upload attack surface: content-type confusion, extension/MIME
@@ -68,7 +68,7 @@ export const probeUpload = async (input: UploadInput): Promise<UploadResult> => 
     const boundary = `----velric${Date.now()}`;
     const body = multipart(field, v.filename, v.ctype, v.content, boundary);
     try {
-      const r = await fetchUrl(input.url, { method: "POST", body, cookie: input.cookie, headers: { "content-type": `multipart/form-data; boundary=${boundary}`, ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, maxAttempts: 1 });
+      const r = await request(input.url, { method: "POST", body, headers: { "content-type": `multipart/form-data; boundary=${boundary}`, ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
       const accepted = r.status >= 200 && r.status < 300 && !/(invalid|not allowed|forbidden|blocked|rejected|only .+ allowed|unsupport)/i.test(r.body.slice(0, 400));
       let storedUrl: string | undefined;
       const m = /(https?:\/\/[^"'\s<>]+|\/[a-z0-9_\/.-]*(?:uploads|files|static)[^"'\s<>]*)/i.exec(r.body);

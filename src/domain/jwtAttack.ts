@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchResult } from "../core/http.js";
+import { type FetchResult, request } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { createHmac, randomBytes } from "node:crypto";
 
@@ -54,7 +54,7 @@ export const probeJwtAttack = async (input: JwtAttackInput): Promise<JwtAttackRe
   const headers = cleanHeaders(input.headers);
   const endpoint = new URL(input.endpoint);
   for (const k of [...endpoint.searchParams.keys()]) if (/^(?:access_token|token|api[_-]?key|auth|jwt|session)$/i.test(k)) endpoint.searchParams.delete(k);
-  const call = (tok?: string): Promise<FetchResult> => fetchUrl(endpoint.toString(), { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, redirect: "manual", method: "GET", headers: { ...headers, ...(tok === undefined ? {} : { authorization: `Bearer ${tok}` }) } });
+  const call = (tok?: string): Promise<FetchResult> => request(endpoint.toString(), { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, method: "GET", headers: { ...headers, ...(tok === undefined ? {} : { authorization: `Bearer ${tok}` }) } });
   const original = [await call(input.token), await call(input.token)];
   const invalidToken = `${h}.${p}.${enc(randomBytes(48))}`;
   const invalid = [await call(invalidToken), await call(invalidToken)];

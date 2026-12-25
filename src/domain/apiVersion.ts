@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** API version-surface drift: same path across version prefixes (v1..v3,
@@ -54,8 +54,8 @@ export const probeApiVersion = async (input: VersionInput): Promise<VersionResul
     const candidate = new URL(u);
     candidate.pathname = u.pathname.slice(0, u.pathname.indexOf(verSeg)) + p + pathAfter;
     const [anon, auth] = await Promise.allSettled([
-      fetchUrl(candidate.toString(), { headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 }),
-      input.bearer || input.cookie ? fetchUrl(candidate.toString(), { headers: authHdrs, cookie: input.cookie, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 }) : Promise.resolve(null),
+      request(candidate.toString(), { headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000 }),
+      input.bearer || input.cookie ? request(candidate.toString(), { headers: authHdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, identity: { kind: "cookie", value: input.cookie } as const }) : Promise.resolve(null),
     ]);
     const a = anon.status === "fulfilled" ? anon.value : null;
     const t = auth.status === "fulfilled" ? auth.value : null;

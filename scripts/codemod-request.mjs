@@ -44,7 +44,7 @@ for (const file of files) {
           keep.push(text);
         }
         if (mode) keep.unshift(`mode: "fetch"`);
-        if (cookie) keep.push(`identity: { kind: "cookie", value: ${cookie} }`);
+        if (cookie) keep.push(`identity: { kind: "cookie", value: ${cookie} } as const`);
         if (keep.length) out += `, { ${keep.join(", ")} }`;
         else if (hasSpread) out += `, { ${keep.join(", ")} }`;
       } else if (opts) {
@@ -59,10 +59,24 @@ for (const file of files) {
   };
   visit(sf);
 
-  // Local opts objects: strip `redirect: "manual" as const` / `maxAttempts: 1` when the object
-  // only feeds request() calls (we detect by name `opts`/`options` being spread into request()).
   let text = src;
   for (const e of edits.sort((a, b) => b.start - a.start)) text = text.slice(0, e.start) + e.text + text.slice(e.end);
+
+  // Local opts objects that are spread into / passed to request(): strip the differential defaults
+  // (request sets them by mode) and turn `cookie:` into an Identity so the object type-checks.
+  text = text.replace(/(\b(?:const|let)\s+opts\s*=\s*\{)([^}]*)(\})/g, (m, head, body, tail) => {
+    const parts = body.split(",").map((x) => x.trim()).filter(Boolean);
+    let cookie = null; const keep = [];
+    for (const part of parts) {
+      if (/^redirect:\s*"manual"(?:\s+as\s+const)?$/.test(part)) continue;
+      if (/^maxAttempts:\s*1$/.test(part)) continue;
+      if (/^cookie:\s*(.+)$/.test(part)) { cookie = part.match(/^cookie:\s*(.+)$/)[1]; continue; }
+      keep.push(part);
+    }
+    let out = keep.join(", ");
+    if (cookie) out += `${out ? ", " : ""}identity: { kind: "cookie", value: ${cookie} } as const`;
+    return `${head} ${out} ${tail}`;
+  });
 
   // Remove now-redundant differential-default keys from local option objects that are spread into request().
   text = text.replace(/(\b(?:const|let)\s+opts\s*=\s*\{[^}]*?)\s*,?\s*redirect:\s*"manual"(?:\s+as\s+const)?\s*,?/g, (m, head) => {

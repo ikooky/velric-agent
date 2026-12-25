@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Business-logic value abuse: numeric fields that accept out-of-domain
@@ -57,12 +57,12 @@ export const probeValueAbuse = async (input: ValueAbuseInput): Promise<ValueAbus
   const numFields = input.fields ?? Object.entries(template).filter(([, v]) => typeof v === "number").map(([k]) => k);
   const hdrs = { "content-type": "application/json", ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) };
   const send = async (body: string): Promise<{ status: number; body: string }> => {
-    const r = await fetchUrl(input.url, { method, body, cookie: input.cookie, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+    const r = await request(input.url, { method, body, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
     return { status: r.status, body: r.body.slice(0, 2500) };
   };
   const readBack = async (): Promise<string> => {
     if (!input.verifyUrl) return "";
-    const r = await fetchUrl(input.verifyUrl, { cookie: input.cookie, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+    const r = await request(input.verifyUrl, { headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
     return r.body.slice(0, 4000);
   };
   const cases: VaCase[] = [];

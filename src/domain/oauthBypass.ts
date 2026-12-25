@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** OAuth / OIDC authorization-request tampering: redirect_uri parsing quirks
@@ -80,7 +80,7 @@ const submit = async (input: OAuthInput, redirectUri: string, extraParams: strin
     .replaceAll("{EXTRA}", extraParams);
   const headers: Record<string, string> = { ...(input.headers ?? {}) };
   if (input.cookie) headers.cookie = input.cookie;
-  const r = await fetchUrl(url, { headers, maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
+  const r = await request(url, { headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
   return { status: r.status, loc: r.headers.location ?? "", body: r.body, headers: r.headers };
 };
 

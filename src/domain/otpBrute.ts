@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** OTP/2FA brute-force surface: measures whether the verify endpoint
@@ -38,7 +38,7 @@ export const probeOtpBrute = async (input: OtpInput): Promise<OtpResult> => {
   for (const probe of ["/rest/2fa/status"]) {
     try {
       const u = new URL(probe, base2fa.origin);
-      const r = await fetchUrl(u.toString(), { method: "GET", cookie: input.cookie, headers: input.headers ?? {}, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, maxAttempts: 1 });
+      const r = await request(u.toString(), { method: "GET", headers: input.headers ?? {}, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, identity: { kind: "cookie", value: input.cookie } as const });
       const m = /(?:totpSecret|"secret")\s*[:=]\s*"([A-Z2-7]{16,})"/.exec(r.body);
       if (m && m[1]) secretLeak.push({ endpoint: u.toString(), secret: m[1] });
     } catch { /* optional */ }
@@ -53,7 +53,7 @@ export const probeOtpBrute = async (input: OtpInput): Promise<OtpResult> => {
     const code = String(900000 + i);
     const body = input.bodyTemplate.replaceAll("{CODE}", code);
     try {
-      const r = await fetchUrl(input.url, { method: "POST", body, cookie: input.cookie, headers: { "content-type": "application/json", ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000 });
+      const r = await request(input.url, { method: "POST", body, headers: { "content-type": "application/json", ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, identity: { kind: "cookie", value: input.cookie } as const });
       statusCount.set(r.status, (statusCount.get(r.status) ?? 0) + 1);
       if (r.status === 429) rateLimited++;
       const b = r.body.slice(0, 500).toLowerCase();

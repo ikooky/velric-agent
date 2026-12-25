@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Deep CORS exploitability: reflection matrix (origin patterns × credentialed
@@ -44,7 +44,7 @@ export const probeCorsDeep = async (input: CorsDeepInput): Promise<CorsDeepResul
   const exploitable: CorsCase[] = [];
   for (const o of origins) {
     try {
-      const r = await fetchUrl(input.url, { headers: { ...input.headers, origin: o }, cookie: input.cookie, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 });
+      const r = await request(input.url, { headers: { ...input.headers, origin: o }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, identity: { kind: "cookie", value: input.cookie } as const });
       const acao = r.headers["access-control-allow-origin"] ?? null;
       const acac = r.headers["access-control-allow-credentials"] ?? "";
       const acam = r.headers["access-control-allow-methods"] ?? null;
@@ -63,7 +63,7 @@ export const probeCorsDeep = async (input: CorsDeepInput): Promise<CorsDeepResul
   // preflight
   let preflightMethods: string | null = null;
   try {
-    const r = await fetchUrl(input.url, { method: "OPTIONS", headers: { ...input.headers, origin: "https://attacker-velric.example", "access-control-request-method": "PUT", "access-control-request-headers": "content-type,authorization" }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 });
+    const r = await request(input.url, { method: "OPTIONS", headers: { ...input.headers, origin: "https://attacker-velric.example", "access-control-request-method": "PUT", "access-control-request-headers": "content-type,authorization" }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000 });
     preflightMethods = r.headers["access-control-allow-methods"] ?? null;
   } catch { /* none */ }
   const artifacts = [

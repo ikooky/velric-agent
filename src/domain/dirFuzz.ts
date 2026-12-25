@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchResult } from "../core/http.js";
+import { type FetchResult, request } from "../core/http.js";
 import { discoveryOrigin, discoveryUrl, discoverySignature, stableDiscoverySignatures } from "./pathProbe.js";
 import { readFile } from "node:fs/promises";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
@@ -87,7 +87,7 @@ export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
     for (const e of exts) candidates.add(`${w}${e}`);
   }
 
-  const opts = { cookie: input.cookie, headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, redirect: "manual" as const };
+  const opts = { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, identity: { kind: "cookie", value: input.cookie } as const };
   const base = input.url.includes("FUZZ")
     ? input.url
     : input.url.replace(/\/$/, "") + "/FUZZ";
@@ -99,7 +99,7 @@ export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
   const origin = discoveryOrigin(base);
   for (const w of calWords) {
     const url = discoveryUrl(origin, mk(w));
-    if (url) calResponses.push(await fetchUrl(url, opts));
+    if (url) calResponses.push(await request(url, opts));
   }
   const stable = stableDiscoverySignatures(calResponses);
   const softStatus = stable.size === 1 ? calResponses[0]!.status : null;
@@ -116,7 +116,7 @@ export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
     for (const w of queue) {
       const url = discoveryUrl(origin, tpl.replace(/FUZZ/g, encodeURIComponent(w)));
       if (!url) continue;
-      const r = await fetchUrl(url, opts);
+      const r = await request(url, opts);
       probed++;
       if (input.delayMs && input.delayMs > 0) await new Promise((res) => setTimeout(res, input.delayMs));
       if (r.status === 0 || r.complete === false || r.truncated || r.error) continue;

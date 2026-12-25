@@ -115,13 +115,8 @@ export const runBatch = async (input: BatchInput): Promise<BatchResult> => {
       };
     }
     try {
-      const { fetchUrl } = await import("../core/http.js");
-      await fetchUrl(input.notifyWebhook, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: `velric batch done: ${results.length} targets\n${results.map((r, i) => `#${i + 1}: ${r.error ? "ERR" : r.apiEndpoints + " eps"}`).join("\n")}` }),
-        timeoutMs: 10000,
-      });
+      const { request } = await import("../core/http.js");
+      await request(input.notifyWebhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `velric batch done: ${results.length} targets\n${results.map((r, i) => `#${i + 1}: ${r.error ? "ERR" : r.apiEndpoints + " eps"}`).join("\n")}` }), timeoutMs: 10000 });
     } catch { /* webhook best-effort */ }
   }
 

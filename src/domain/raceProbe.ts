@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Race condition (TOCTOU) probe: fires N concurrent copies of a state-
@@ -42,10 +42,10 @@ export const probeRace = async (input: RaceInput): Promise<RaceResult> => {
   const n = Math.min(input.concurrency ?? 10, 30);
   const rounds = Math.min(input.rounds ?? 3, 6);
   const hdrs = { "content-type": "application/json", ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) };
-  const opts = { method, body: input.body, cookie: input.cookie, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 };
+  const opts = { method, body: input.body, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, identity: { kind: "cookie", value: input.cookie } as const };
   const read = async (): Promise<string> => {
     if (!input.verifyUrl) return "";
-    const r = await fetchUrl(input.verifyUrl, { cookie: input.cookie, headers: { ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 });
+    const r = await request(input.verifyUrl, { headers: { ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, identity: { kind: "cookie", value: input.cookie } as const });
     return r.body.slice(0, 3000);
   };
   const before = await read();
@@ -53,7 +53,7 @@ export const probeRace = async (input: RaceInput): Promise<RaceResult> => {
   let admitted = 0; let rejected = 0; let fired = 0;
   const successBodies = new Set<string>();
   for (let rd = 0; rd < rounds; rd++) {
-    const rs = await Promise.allSettled(Array.from({ length: n }, () => fetchUrl(input.url, opts)));
+    const rs = await Promise.allSettled(Array.from({ length: n }, () => request(input.url, opts)));
     let ok = 0; let fail = 0;
     for (const p of rs) {
       fired++;

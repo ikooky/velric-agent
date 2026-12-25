@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { buildClientSchema, printSchema, parse, getIntrospectionQuery } from "graphql";
@@ -32,13 +32,7 @@ export interface GraphqlDeepResult {
 const MINIMAL_QUERY = "{ __schema { types { name } } }";
 
 const post = async (endpoint: string, query: string, opts: { headers?: Record<string, string>; proxy?: string; timeoutMs?: number }): Promise<{ status: number; body: string }> => {
-  const r = await fetchUrl(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(opts.headers ?? {}) },
-    body: JSON.stringify({ query }),
-    proxy: opts.proxy,
-    timeoutMs: opts.timeoutMs ?? 15000,
-  });
+  const r = await request(endpoint, { method: "POST", headers: { "content-type": "application/json", ...(opts.headers ?? {}) }, body: JSON.stringify({ query }), proxy: opts.proxy, timeoutMs: opts.timeoutMs ?? 15000 });
   return { status: r.status, body: r.body };
 };
 

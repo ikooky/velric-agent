@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchResult } from "../core/http.js";
+import { type FetchResult, request } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Post-login exploitation of the panels admin-creds takes over. Login alone
@@ -46,10 +46,7 @@ const WEB_XML = `<?xml version="1.0"?><web-app xmlns="http://java.sun.com/xml/ns
 const call = (url: string, input: AdminRceInput, extra: { method?: string; body?: string; bodyBuffer?: Buffer; contentType?: string; headers?: Record<string, string> } = {}): Promise<FetchResult> => {
   const headers: Record<string, string> = { ...(extra.headers ?? {}) };
   if (extra.contentType) headers["content-type"] = extra.contentType;
-  return fetchUrl(url, {
-    method: extra.method ?? "GET", body: extra.body, bodyBuffer: extra.bodyBuffer, headers,
-    maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15_000, maxBytes: 2 * 1024 * 1024,
-  });
+  return request(url, { method: extra.method ?? "GET", body: extra.body, bodyBuffer: extra.bodyBuffer, headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15_000, maxBytes: 2 * 1024 * 1024 });
 };
 
 const loginForm = async (url: string, input: AdminRceInput, fields: Record<string, unknown>, contentType = "application/json"): Promise<{ ok: boolean; cookie: string; token: string; body: string; status: number }> => {

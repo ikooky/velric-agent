@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { join } from "node:path";
 import { parseMpaPage } from "../domain/mpa.js";
@@ -65,8 +65,8 @@ export const spiderMpa = async (input: SpiderInput): Promise<SpiderSummary> => {
   let crawled = 0;
   const jar = new SessionJar();
   if (input.cookie) jar.update(base, input.cookie.split(';').map(c => `${c.trim()}; Path=/`));
-  const request = async (url: string, maxBytes?: number) => {
-    const res = await fetchUrl(url, { headers: sameOrigin(url, base) ? jar.headers(url) : {}, proxy: input.proxy, timeoutMs: 20000, redirect: 'manual', maxBytes });
+  const send = async (url: string, maxBytes?: number) => {
+    const res = await request(url, { headers: sameOrigin(url, base) ? jar.headers(url) : {}, proxy: input.proxy, timeoutMs: 20000, maxBytes });
     if (sameOrigin(url, base)) jar.update(url, res.setCookies ?? []);
     return res;
   };
@@ -74,7 +74,7 @@ export const spiderMpa = async (input: SpiderInput): Promise<SpiderSummary> => {
   while (queue.length > 0 && crawled < maxPages) {
     const { url, d } = queue.shift()!;
     crawled++;
-    const res = await request(url);
+    const res = await send(url);
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
     if (res.status < 200 || res.status >= 300 || res.complete === false || !res.body || (!res.contentType.includes("html") && !res.contentType.includes("xml"))) {
       continue;
@@ -138,7 +138,7 @@ export const spiderMpa = async (input: SpiderInput): Promise<SpiderSummary> => {
       if (!name.endsWith(".js")) continue;
       const fname = `${name.replace(/\.js$/, "")}-${createHash('sha256').update(u).digest('hex').slice(0,16)}.js`;
       try {
-        const res = await request(u, 32 * 1024 * 1024);
+        const res = await send(u, 32 * 1024 * 1024);
         if (res.status !== 200 || res.complete === false || res.bytes === 0 || res.body.trimStart().startsWith("<")) continue;
         const artifact = await writeArtifact(root, `js/${fname}`, res.body);
         artifacts.push(artifact); corpus.push(artifact.path);

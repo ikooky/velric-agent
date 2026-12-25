@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Password policy surface: whether registration/password-change accepts
@@ -50,7 +50,7 @@ export const probePassPolicy = async (input: PpInput): Promise<PpResult> => {
   for (const c of CANDIDATES) {
     const body = input.bodyTemplate.replaceAll("{PASS}", c.p).replaceAll("{UNIQ}", `${Date.now()}-${seq++}`);
     try {
-      const r = await fetchUrl(input.url, { method: "POST", body, cookie: input.cookie, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 });
+      const r = await request(input.url, { method: "POST", body, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, identity: { kind: "cookie", value: input.cookie } as const });
       const accepted = r.status >= 200 && r.status < 300 && !/weak|policy|short|length|at least|must contain|invalid password|too common|breach/i.test(r.body.slice(0, 400));
       const pc: PpCase = { password: c.p === "" ? "(empty)" : c.p, kind: c.kind, status: r.status, accepted, bodyPrefix: r.body.slice(0, 80) };
       cases.push(pc);

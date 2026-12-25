@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -54,13 +54,13 @@ const treeEntries = (data: Buffer): { mode: string; name: string; sha: string }[
 
 export const restoreGit = async (input: GitRestoreInput): Promise<GitRestoreResult> => {
   const base = discoveryOrigin(input.baseUrl), workDir = join(input.outputRoot, "git-restored");
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, redirect: "manual" as const };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000 };
   const failures: string[] = [], artifacts: GitRestoreResult["artifacts"] = [], commits: string[] = [];
   const maxObjects = bounded(input.maxObjects, 400), objectBytes = bounded(input.maxObjectBytes, 8 * 1024 * 1024), totalBytes = bounded(input.maxDecompressedBytes, 64 * 1024 * 1024), maxFiles = bounded(input.maxFiles, 2000);
   let objectRequests = 0, decompressedBytes = 0, filesRestored = 0, storedBytes = 0;
   const cache = new Map<string, GitObject | null>();
   const snapshot = (gitFound: boolean): GitRestoreResult => ({ baseUrl: base, gitFound, objectsRecovered: [...cache.values()].filter(Boolean).length, commits, filesRestored, workDir, objectRequests, decompressedBytes, failures, artifacts });
-  const get = async (path: string, raw = false) => fetchUrl(new URL(`/.git/${path}`, base).href, { ...opts, raw, maxBytes: raw ? 8 * 1024 * 1024 : 1024 * 1024 });
+  const get = async (path: string, raw = false) => request(new URL(`/.git/${path}`, base).href, { ...opts, raw, maxBytes: raw ? 8 * 1024 * 1024 : 1024 * 1024 });
   const cfg = await get("config");
   if (cfg.status !== 200 || cfg.complete === false || cfg.truncated || cfg.error || !cfg.body.includes("[core")) return snapshot(false);
   // Never write target-controlled config/hooks into an executable local repository.

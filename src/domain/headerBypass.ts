@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -58,14 +58,14 @@ const TECHNIQUES: { name: string; headers: Record<string, string> }[] = [
 
 export const probeHeaderBypass = async (input: HeaderBypassInput): Promise<HeaderBypassResult> => {
   await mkdir(input.outputRoot, { recursive: true });
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, cookie: input.cookie };
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, identity: { kind: "cookie", value: input.cookie } as const };
 
   const urls = input.urls.slice(0, input.maxUrls ?? 20);
   const attempts: HeaderBypassResult["attempts"] = [];
   const bypasses: HeaderBypassResult["bypasses"] = [];
 
   for (const url of urls) {
-    const baseline = await fetchUrl(url, { ...opts, method: "GET", headers: input.headers });
+    const baseline = await request(url, { ...opts, method: "GET", headers: input.headers });
     if (baseline.status !== 401 && baseline.status !== 403) continue; // only probe gated endpoints
     const baseFp = `${baseline.status}:${baseline.sha256.slice(0, 16)}`;
 
@@ -78,7 +78,7 @@ export const probeHeaderBypass = async (input: HeaderBypassInput): Promise<Heade
         target = u.toString();
         headers = { ...input.headers };
       }
-      const r = await fetchUrl(target, { ...opts, method: "GET", headers });
+      const r = await request(target, { ...opts, method: "GET", headers });
       if (r.status === 0) continue;
       // Differential: a redirect that lands on a login page (200) is the
       // same wall, not a bypass; only a 2xx whose BODY differs from the

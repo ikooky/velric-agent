@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Actuator write-path exploitation, one level past `actuator-exploit`:
@@ -49,11 +49,7 @@ const hdrs = (input: ActRceInput, extra?: Record<string, string>): Record<string
   return h;
 };
 
-const call = (url: string, input: ActRceInput, extra: { method?: string; body?: string; raw?: boolean; maxBytes?: number } = {}) => fetchUrl(url, {
-  method: extra.method ?? "GET", body: extra.body,
-  headers: hdrs(input, extra.body ? { "content-type": "application/json" } : undefined),
-  maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12_000, maxBytes: extra.maxBytes ?? 2 * 1024 * 1024, raw: extra.raw,
-});
+const call = (url: string, input: ActRceInput, extra: { method?: string; body?: string; raw?: boolean; maxBytes?: number } = {}) => request(url, { method: extra.method ?? "GET", body: extra.body, headers: hdrs(input, extra.body ? { "content-type": "application/json" } : undefined), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12_000, maxBytes: extra.maxBytes ?? 2 * 1024 * 1024, raw: extra.raw });
 
 export const exploitActuator = async (input: ActRceInput): Promise<ActRceResult> => {
   const root = new URL(input.baseUrl).href.replace(/\/$/, "");

@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Credential brute-force surface: bounded dictionary spray against a login
@@ -58,7 +58,7 @@ export const probeCredBrute = async (input: CredInput): Promise<CredResult> => {
     const t0 = Date.now();
     let status = 0; let bodyStr = "";
     try {
-      const r = await fetchUrl(input.url, { method: "POST", body, cookie: input.cookie, headers: { "content-type": "application/json", ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, maxAttempts: 1 });
+      const r = await request(input.url, { method: "POST", body, headers: { "content-type": "application/json", ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, identity: { kind: "cookie", value: input.cookie } as const });
       status = r.status; bodyStr = r.body;
     } catch { /* transport */ }
     const c: CredCase = { user: p.user, pass: p.pass, status, semantic: classify(status, bodyStr), ms: Date.now() - t0, bodyPrefix: bodyStr.slice(0, 80) };

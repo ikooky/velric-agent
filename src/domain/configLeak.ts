@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { charSimilarity, normalizeBody } from "../core/text.js";
 
@@ -58,12 +58,12 @@ const mask = (s: string): string => (s.length <= 10 ? `${s.slice(0, 3)}***` : `$
 
 export const probeConfigLeak = async (input: ConfigLeakInput): Promise<ConfigLeakResult> => {
   const base = new URL(input.baseUrl).href.replace(/\/$/, "");
-  const soft = await fetchUrl(`${base}/velric-soft-${Date.now().toString(36)}.js`, { maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
+  const soft = await request(`${base}/velric-soft-${Date.now().toString(36)}.js`, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
   const softNorm = normalizeBody(soft.body);
   const files: ConfigFile[] = [];
   const secrets: ConfigLeakResult["secrets"] = [];
   for (const p of PATHS) {
-    const r = await fetchUrl(`${base}${p}`, { headers: input.cookie ? { cookie: input.cookie } : undefined, maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+    const r = await request(`${base}${p}`, { headers: input.cookie ? { cookie: input.cookie } : undefined, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
     if (r.status >= 200 && r.status < 300) {
       const simSoft = soft.body ? charSimilarity(normalizeBody(r.body), softNorm) : 0;
       const isJsLike = /(json|javascript|text\/plain)/i.test(r.contentType) || /^[\s{([]/.test(r.body);

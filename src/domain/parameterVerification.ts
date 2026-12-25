@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchOptions, type FetchResult } from "../core/http.js";
+import { type FetchOptions, type FetchResult, request } from "../core/http.js";
 import { exactResponseValue, type ParameterRequest } from "./parameterModel.js";
 import { sameOrigin, principalHash } from "../core/credentials.js";
 
@@ -26,8 +26,8 @@ export const completeResponse = (r:FetchResult):boolean => r.status>0 && r.compl
 export const successfulResponse = (r:FetchResult):boolean => completeResponse(r)&&r.status>=200&&r.status<300&&r.status!==204;
 export const responseFingerprint = (r:Pick<FetchResult,"status"|"sha256">):string => `${r.status}:${r.sha256}`;
 export const stableResponses = (a:FetchResult,b:FetchResult):boolean => completeResponse(a)&&completeResponse(b)&&responseFingerprint(a)===responseFingerprint(b);
-export const sendParameterRequest = (request:ParameterRequest, options:{proxy?:string;timeoutMs?:number}={}):Promise<FetchResult> =>
-  fetchUrl(request.url,{...options,method:request.method,headers:request.headers,body:request.body==null?undefined:(typeof request.body==="string"?Buffer.from(request.body):request.body) as unknown as FetchOptions["body"],redirect:"manual"});
+export const sendParameterRequest = (req:ParameterRequest, options:{proxy?:string;timeoutMs?:number}={}):Promise<FetchResult> =>
+  request(req.url, { ...options, method:req.method, headers:req.headers, bodyBuffer:req.body==null?undefined:Buffer.from(req.body as string | Uint8Array) });
 function verificationRequest(verification:ParameterVerification, reference:ParameterRequest):ParameterRequest {
   if(!verification.policy?.principal?.trim()||!verification.policy.resource?.trim()||verification.policy.expected!=="deny")throw new Error("verification requires a principal/resource deny policy");
   if(!sameOrigin(verification.request.url,reference.url))throw new Error("verification must target the sample origin");

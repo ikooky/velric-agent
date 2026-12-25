@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -114,7 +114,7 @@ export const probeRoleMatrix = async (input: RoleMatrixInput): Promise<RoleMatri
       const headers: Record<string, string> = isAuthHeader || isBearerValue
         ? { authorization: header.replace(/^authorization\s*:\s*/i, "") }
         : { cookie: isCookieHeader ? header.replace(/^cookie\s*:\s*/i, "") : header };
-      const r = await fetchUrl(url, { ...opts, method: "GET", headers });
+      const r = await request(url, { ...opts, method: "GET", headers });
       // Redirect-followed responses landing on a DIFFERENT path (typically
       // the login page) are auth redirects, not access: a 302→/login chain
       // ending in 200 must never score as "allowed" for that role.

@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { normalizeBody, tokenSimilarity } from "../core/text.js";
 import { join } from "node:path";
@@ -261,8 +261,8 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
         if (HOP_HEADERS.has(k.toLowerCase())) continue;
         liveBaseHeaders[k.toLowerCase()] = v;
       }
-      const liveBase = await fetchUrl(e.url, { ...opts, method: e.method, headers: liveBaseHeaders, body: body ?? undefined });
-      const liveBase2 = liveBase.status > 0 && liveBase.status < 400 ? await fetchUrl(e.url, { ...opts, method: e.method, headers: liveBaseHeaders, body: body ?? undefined }) : liveBase;
+      const liveBase = await request(e.url, { ...opts, method: e.method, headers: liveBaseHeaders, body: body ?? undefined });
+      const liveBase2 = liveBase.status > 0 && liveBase.status < 400 ? await request(e.url, { ...opts, method: e.method, headers: liveBaseHeaders, body: body ?? undefined }) : liveBase;
       const liveStable = liveBase.status > 0 && liveBase2.sha256 === liveBase.sha256;
       if (liveBase.status === 0 || liveBase.status >= 400 || (liveBase.complete ?? true) === false || !liveStable) {
         for (const role of replayRoles) {
@@ -280,7 +280,7 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
         const headers = role === "__anonymous__"
           ? Object.fromEntries(Object.entries(baseHeaders).filter(([k]) => !CREDENTIAL_HEADER_RE.test(k)))
           : { ...credentialHeaders(input.roles[role]!), ...(input.roleHeaders?.[role] ?? {}), ...baseHeaders };
-        const r = await fetchUrl(e.url, { ...opts, method: e.method, headers, body: body ?? undefined });
+        const r = await request(e.url, { ...opts, method: e.method, headers, body: body ?? undefined });
         if (r.status === 0) {
           cells.push({ exchangeId: e.id, method: e.method, url: e.url, role, baselineStatus: e.status ?? 0, replayStatus: 0, redirectedAway: false, verdict: "unknown", note: `unreachable: ${r.error ?? "network"}` });
           continue;

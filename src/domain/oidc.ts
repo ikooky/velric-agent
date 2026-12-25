@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -39,7 +39,7 @@ export const probeOidc = async (input: OidcProbeInput): Promise<OidcProbeResult>
   const findings: OidcProbeResult["findings"] = [];
 
   for (const wk of WELL_KNOWN) {
-    const r = await fetchUrl(base + wk.path, opts);
+    const r = await request(base + wk.path, opts);
     if (r.status !== 200) continue;
     const body = r.body.trim();
     if (wk.kind === "saml") {

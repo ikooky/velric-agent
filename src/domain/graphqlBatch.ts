@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** GraphQL query-depth & alias-bombing surface: measures whether the server
@@ -32,7 +32,7 @@ export const probeGraphqlBatch = async (input: GqlBatchInput): Promise<GqlResult
   const hdrs = { "content-type": "application/json", ...(input.headers ?? {}) };
   const send = async (query: string): Promise<{ status: number; ms: number; len: number; body: string }> => {
     const t0 = Date.now();
-    const r = await fetchUrl(input.url, { method: "POST", body: JSON.stringify({ query }), cookie: input.cookie, headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 20000, maxAttempts: 1 });
+    const r = await request(input.url, { method: "POST", body: JSON.stringify({ query }), headers: hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 20000, identity: { kind: "cookie", value: input.cookie } as const });
     return { status: r.status, ms: Date.now() - t0, len: r.bytes, body: r.body };
   };
   // depth ladder: 模板里{NEST}逐层替换(自身引用)

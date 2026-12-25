@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -136,7 +136,7 @@ export const runNucleiLite = async (input: NucleiLiteInput): Promise<NucleiLiteR
   // body, not the template's target — drop such matches (pathProbe-style
   // soft-404 logic applied to template matching).
   const calibPath = `/${Math.random().toString(36).slice(2, 10)}`;
-  const calib = await fetchUrl(base + calibPath, opts);
+  const calib = await request(base + calibPath, opts);
 
   const jobs: { tpl: NucleiTemplate; path: string }[] = [];
   for (const tpl of templates) for (const p of tpl.paths) jobs.push({ tpl, path: p });
@@ -145,7 +145,7 @@ export const runNucleiLite = async (input: NucleiLiteInput): Promise<NucleiLiteR
   const worker = async (): Promise<void> => {
     while (cursor < jobs.length) {
       const job = jobs[cursor++]!;
-      const r = await fetchUrl(base + job.path, opts);
+      const r = await request(base + job.path, opts);
       scanned++;
       const statusOk = job.tpl.match.status ? job.tpl.match.status.includes(r.status) : r.status === 200;
       if (!statusOk) continue;

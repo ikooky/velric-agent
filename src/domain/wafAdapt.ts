@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -117,7 +117,7 @@ export const probeWafAdapt = async (input: WafAdaptInput): Promise<WafAdaptResul
   // Attempt 0: raw payload.
   {
     const t = fire(input.payload);
-    const r = await fetchUrl(t.url, { ...opts, method, body: t.body, headers: t.headers });
+    const r = await request(t.url, { ...opts, method, body: t.body, headers: t.headers });
     const sig = wafSignature(r.status, r.headers ?? {}, r.body.slice(0, 2048));
     const delivered = r.status > 0 && sig === null;
     attempts.push({ mutation: "raw", url: t.url, status: r.status, wafSignature: sig?.name ?? null, delivered });
@@ -131,7 +131,7 @@ export const probeWafAdapt = async (input: WafAdaptInput): Promise<WafAdaptResul
     for (const m of mutations.slice(0, max)) {
       const variant = m.make(input.payload, seed);
       const t = fire(variant);
-      const r = await fetchUrl(t.url, { ...opts, method, body: t.body, headers: t.headers });
+      const r = await request(t.url, { ...opts, method, body: t.body, headers: t.headers });
       const sig = wafSignature(r.status, r.headers ?? {}, r.body.slice(0, 2048));
       const delivered = r.status > 0 && sig === null;
       attempts.push({ mutation: m.name, url: t.url, status: r.status, wafSignature: sig?.name ?? null, delivered });

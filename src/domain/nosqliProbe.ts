@@ -1,5 +1,5 @@
 import { escapeRegex } from "../core/text.js";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** NoSQL injection differential: operator injection ($ne/$gt/$regex/$where),
@@ -70,7 +70,7 @@ export const probeNosqli = async (input: NosqliInput): Promise<NosqliResult> => 
       u.searchParams.set(input.param, rawValue);
       url = u.toString();
     }
-    const r = await fetchUrl(url, { method, body, cookie: input.cookie, headers: { ...(body ? { "content-type": "application/json" } : {}), ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, maxAttempts: 1 });
+    const r = await request(url, { method, body, headers: { ...(body ? { "content-type": "application/json" } : {}), ...(input.bearer ? { authorization: `Bearer ${input.bearer}` } : {}), ...(input.headers ?? {}) }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
     const count = countRows(r.body);
     return { vector, payload: rawValue, status: r.status, len: r.bytes, count, signal: MONGO_ERR.test(r.body) ? "mongo-error" : null };
   };

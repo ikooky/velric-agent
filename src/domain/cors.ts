@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -67,12 +67,7 @@ export const probeCors = async (input: CorsProbeInput): Promise<CorsProbeResult>
     // only on simple GET responses — an OPTIONS-only probe reports them as
     // safe (false-safe). Merge: the worse verdict of the two wins.
     const probe = async (method: "OPTIONS" | "GET"): Promise<{ acao: string | null; acac: boolean }> => {
-      const r = await fetchUrl(base, {
-        ...input,
-        headers: { Origin: origin },
-        method,
-        timeoutMs: input.timeoutMs ?? 10000,
-      });
+      const r = await request(base, { ...input, headers: { Origin: origin }, method, timeoutMs: input.timeoutMs ?? 10000 });
       return {
         acao: r.headers["access-control-allow-origin"] ?? null,
         acac: (r.headers["access-control-allow-credentials"] ?? "").toLowerCase() === "true",

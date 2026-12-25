@@ -1,4 +1,4 @@
-import { fetchUrl, type FetchResult } from "../core/http.js";
+import { type FetchResult, request } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { createHash } from "node:crypto";
 
@@ -33,15 +33,15 @@ const snapshotFor = (value: string, target: string): string | null => {
 export const recoverUrl = async (input: ArchiveRecoverInput): Promise<ArchiveRecoverResult> => {
   const target = new URL(input.url);
   if (!/^https?:$/.test(target.protocol) || target.username || target.password) throw new Error("invalid archive target");
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, redirect: "manual" as const };
-  const live = await fetchUrl(target.href, opts);
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000 };
+  const live = await request(target.href, opts);
   const recoverable = [0, 404, 410].includes(live.status) || blocked(live.status, live.body);
   if (!recoverable) return { url: input.url, liveStatus: live.status, blocked: false, recoveredFrom: null, snapshotUrl: null, contentSha256: live.sha256, bytes: live.bytes, artifacts: [] };
   const saved = async (from: "wayback" | "archive-today", snapshotUrl: string, page: FetchResult): Promise<ArchiveRecoverResult> => {
     const art = await writeArtifact(input.outputRoot, "recovered.html", page.body);
     return { url: input.url, liveStatus: live.status, blocked: true, recoveredFrom: from, snapshotUrl, contentSha256: createHash("sha256").update(page.body).digest("hex"), bytes: art.bytes, artifacts: [art] };
   };
-  const wb = await fetchUrl(`https://archive.org/wayback/available?url=${encodeURIComponent(target.href)}`, opts);
+  const wb = await request(`https://archive.org/wayback/available?url=${encodeURIComponent(target.href)}`, opts);
   if (wb.status === 200 && wb.complete !== false && !wb.truncated && !wb.error) {
     let snapshot: string | null = null;
     try {
@@ -49,11 +49,11 @@ export const recoverUrl = async (input: ArchiveRecoverInput): Promise<ArchiveRec
       const closest = data.archived_snapshots?.closest;
       if (closest?.available && typeof closest.url === "string") snapshot = snapshotFor(closest.url, target.href);
     } catch { /* malformed archive response */ }
-    if (snapshot) { const page = await fetchUrl(snapshot, opts); if (validPage(page)) return saved("wayback", snapshot, page); }
+    if (snapshot) { const page = await request(snapshot, opts); if (validPage(page)) return saved("wayback", snapshot, page); }
   }
   for (const host of MIRRORS) {
     const lookup = new URL(`/${target.href}`, `https://${host}`).href;
-    const r = await fetchUrl(lookup, opts);
+    const r = await request(lookup, opts);
     if (r.complete === false || r.truncated || r.error || challenge(r.body)) continue;
     const links = [r.headers.location, ...[...r.body.matchAll(/(?:href|url)=["']([^"']+)["']/gi)].map(m => m[1])];
     let snapshot: string | null = null;
@@ -65,7 +65,7 @@ export const recoverUrl = async (input: ArchiveRecoverInput): Promise<ArchiveRec
       } catch { /* unrelated link */ }
     }
     if (!snapshot) continue;
-    const page = await fetchUrl(snapshot, opts);
+    const page = await request(snapshot, opts);
     const mentionsTarget = page.body.includes(target.hostname) || page.headers["x-archive-orig-host"] === target.hostname;
     if (validPage(page) && mentionsTarget) return saved("archive-today", snapshot, page);
   }

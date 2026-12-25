@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Checkout / billing tampering matrix. The client-supplied price is the
@@ -111,14 +111,14 @@ export const probeBillingTamper = async (input: BillInput): Promise<BillResult> 
   const cases: BillCase[] = [];
   for (const v of VECTORS) {
     const { body, amount, currency, qty } = render(input.bodyTemplate, v, input);
-    const checkout = await fetchUrl(input.url, { method: "POST", body, headers: hdrs(), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+    const checkout = await request(input.url, { method: "POST", body, headers: hdrs(), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
     const ok = checkout.status >= 200 && checkout.status < 300;
     const base: BillCase = { vector: v.name, amount, currency, qty, status: checkout.status, verdict: "unchecked", evidence: ok ? "checkout accepted" : `checkout ${checkout.status}` };
     if (!ok) { cases.push({ ...base, verdict: "rejected" }); continue; }
     const orderId = input.orderUrl ? idFrom(checkout, input.orderUrl) : undefined;
     if (!input.orderUrl || orderId === undefined) { cases.push({ ...base, evidence: `${base.evidence}; no read-back` }); continue; }
     const readUrl = input.orderUrl.replaceAll("{ID}", orderId ?? "");
-    const read = await fetchUrl(readUrl, { headers: hdrs(), maxAttempts: 1, redirect: "manual", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
+    const read = await request(readUrl, { headers: hdrs(), proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
     const storedAmount = FIND_AMOUNT.map((re) => re.exec(read.body)?.[1]).find(Boolean);
     const storedCurrency = FIND_CUR.map((re) => re.exec(read.body)?.[1]).find(Boolean);
     const evidence = `order read-back ${read.status} amount=${storedAmount ?? "?"} currency=${storedCurrency ?? "?"}`;

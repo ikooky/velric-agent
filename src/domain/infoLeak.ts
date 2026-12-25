@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Information-disclosure surface: stack traces / internal paths in
@@ -31,15 +31,15 @@ const PATHS = ["/.env", "/.git/config", "/server-status", "/server-info", "/phpi
 export const probeInfoLeak = async (input: LeakInput): Promise<LeakResult> => {
   const base = input.baseUrl.replace(/\/$/, "");
   const findings: LeakFinding[] = [];
-  const opts = { cookie: input.cookie, headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, maxAttempts: 1 };
+  const opts = { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 12000, identity: { kind: "cookie", value: input.cookie } as const };
   let probed = 0;
   // 1) 敏感路径存在性(200且非SPA fallback)
-  const spaProbe = await fetchUrl(`${base}/${Math.random().toString(36).slice(2)} nonexistent`, opts); probed++;
+  const spaProbe = await request(`${base}/${Math.random().toString(36).slice(2)} nonexistent`, opts); probed++;
   const spaLen = spaProbe.bytes;
   const spaBody = spaProbe.body.slice(0, 200);
   for (const p of PATHS) {
     try {
-      const r = await fetchUrl(`${base}${p}`, opts); probed++;
+      const r = await request(`${base}${p}`, opts); probed++;
       if (r.status === 200) {
         const sameAsSpa = r.bytes === spaLen && r.body.slice(0, 200) === spaBody;
         if (!sameAsSpa && r.bytes > 20) {
@@ -52,14 +52,14 @@ export const probeInfoLeak = async (input: LeakInput): Promise<LeakResult> => {
   }
   // 2) 错误页信息量(触发500)
   try {
-    const r = await fetchUrl(`${base}/%00`, opts); probed++;
+    const r = await request(`${base}/%00`, opts); probed++;
     const stacky = /at\s+\S+\s+\(.*?\:\d+\:\d+\)|Traceback \(most recent call|\.java:\d+|\.php on line \d+|System\.\w+Exception/i.test(r.body);
     if (stacky) findings.push({ kind: "stack-trace", where: "/%00", evidence: `error page leaks stack frame (${r.status})`, severity: "medium" });
     if (/\/(home|root|var|usr|opt|app|srv)\/[a-z0-9_\/.-]{3,}/i.test(r.body)) findings.push({ kind: "internal-path", where: "/%00", evidence: "absolute filesystem path in error output", severity: "low" });
   } catch { /* skip */ }
   // 3) 主页头/banner
   try {
-    const r = await fetchUrl(base, opts); probed++;
+    const r = await request(base, opts); probed++;
     for (const [h, v] of Object.entries(r.headers)) {
       const vs = String(v);
       if (/^(?:x-powered-by|x-aspnet-version|x-generator|server)$/i.test(h) && vs.length > 0) findings.push({ kind: "banner", where: `header:${h}`, evidence: vs.slice(0, 60), severity: "low" });

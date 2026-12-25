@@ -1,5 +1,5 @@
 import { escapeRegex } from "../core/text.js";
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** SSTI (server-side template injection) surface: engine-agnostic canary
@@ -63,7 +63,7 @@ export const probeSsti = async (input: SstiInput): Promise<SstiResult> => {
       u.searchParams.set(input.param, payload);
       url = u.toString();
     }
-    const r = await fetchUrl(url, { method, body, cookie: input.cookie, headers: body ? { "content-type": "application/json", ...hdrs } : hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, maxAttempts: 1 });
+    const r = await request(url, { method, body, headers: body ? { "content-type": "application/json", ...hdrs } : hdrs, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
     return { status: r.status, body: r.body };
   };
   const cases: SstiCase[] = [];

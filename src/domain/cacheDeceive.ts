@@ -1,4 +1,4 @@
-import { fetchUrl } from "../core/http.js";
+import { request, type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 
 /** Web cache deception/poisoning surface probe:
@@ -42,12 +42,12 @@ export const probeCache = async (input: CacheInput): Promise<CacheResult> => {
   const cases: CacheCase[] = [];
   const deceptionSuspects: CacheCase[] = [];
   // 基线: 私有内容特征(带cookie请求 /api/me 的正文指纹)
-  const base1 = await fetchUrl(`${base}${priv}`, { cookie: input.cookie, headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+  const base1 = await request(`${base}${priv}`, { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
   const authMarker = base1.body.slice(0, 200);
   for (const suf of SUFFIXES) {
     for (const joiner of ["/", "."]) {
       const u = `${base}${priv}${joiner}probe-nonexistent-${Date.now() % 10000}.${suf}`;
-      const r = await fetchUrl(u, { cookie: input.cookie, headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+      const r = await request(u, { headers: input.headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000, identity: { kind: "cookie", value: input.cookie } as const });
       const cc = r.headers["cache-control"] ?? "";
       const cacheable = !/no-store|private|no-cache/i.test(cc) && (r.headers["age"] !== undefined || /max-age=[1-9]/.test(cc));
       // 私有内容在后缀路径仍返回200且正文≈私有正文 → 缓存欺骗候选
@@ -60,13 +60,13 @@ export const probeCache = async (input: CacheInput): Promise<CacheResult> => {
   // 匿名复查: 候选路径不带cookie再取 — 若仍回私有内容, 缓存已投毒(或本就公开)
   const confirmed: CacheCase[] = [];
   for (const s of deceptionSuspects) {
-    const r = await fetchUrl(s.url, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+    const r = await request(s.url, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
     if (r.status === 200 && r.body.slice(0, 200) === authMarker) confirmed.push(s);
   }
   // unkeyed header surface: X-Forwarded-Host / X-Forwarded-Scheme 反射
   const poisonSurface: CacheResult["poisonSurface"] = [];
   for (const [h, v] of [["x-forwarded-host", "poison-probe.example"], ["x-forwarded-scheme", "nope"], ["x-original-host", "poison-probe.example"], ["x-host", "poison-probe.example"], ["x-rewrite-url", "/poisoned"], ["x-forwarded-server", "poison-probe.example"]] as [string, string][]) {
-    const r = await fetchUrl(base1.url, { headers: { ...(input.headers ?? {}), [h]: v }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
+    const r = await request(base1.url, { headers: { ...(input.headers ?? {}), [h]: v }, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 15000 });
     const bodyHit = r.body.includes(v);
     const headerHit = Object.entries(r.headers).some(([, hv]) => String(hv).includes(v));
     if (bodyHit || headerHit) poisonSurface.push({ header: h, reflected: bodyHit, inCachingHeader: headerHit, evidence: bodyHit ? `value reflected in body (${r.bytes}B)` : `value reflected in response header` });
