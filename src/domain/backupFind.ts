@@ -1,5 +1,7 @@
-import { request, type FetchResult } from "../core/http.js";
-import { ensureDir, writeArtifact } from "../core/artifacts.js";
+import { request } from "../core/http.js";
+import { ensureDir, writeJson } from "../core/artifacts.js";
+import { softBaseline } from "../core/baseline.js";
+import { judge, type Baseline } from "../core/verdict.js";
 
 /** Backup-file discovery (Wapiti mod_backup-style): probes common backup
  *  suffixes and sibling-dump names for a KNOWN live path — index.php ->
@@ -7,7 +9,9 @@ import { ensureDir, writeArtifact } from "../core/artifacts.js";
  *  backup of server code/config is source disclosure by definition.
  *
  *  Downstream: backup-unpack consumes the discovered URLs. Soft-404
- *  calibration (random-path baseline) keeps catch-all routers honest. */
+ *  calibration (core/baseline softBaseline — random probes must agree by
+ *  status and body SIMILARITY, so a nonce on the 404 page does not defeat it)
+ *  and core/verdict keep catch-all routers, login walls and denials honest. */
 
 export interface BackupFindInput {
   /** base URL of the target app (origin for relative candidates). */
@@ -51,16 +55,13 @@ export const findBackups = async (input: BackupFindInput): Promise<BackupFindRes
   const origin = new URL(input.baseUrl).origin;
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000 };
 
-  // soft-404 calibration: two random paths; responses identical to random
-  // baselines are catch-all noise, not findings (pathProbe discipline).
-  const rnd = (): string => `${origin}/${Math.random().toString(36).slice(2, 14)}`;
-  const soft1 = await request(rnd(), opts);
-  const soft2 = await request(rnd(), opts);
-  // A soft-404 fingerprint is only learnable from AGREEING random baselines:
-  // two random paths with different bodies prove the origin serves real,
-  // distinct content — treating the first body as the catch-all shape would
-  // delete genuine files that happen to share its bytes.
-  const softFp = soft1.status === soft2.status && soft1.sha256 === soft2.sha256 ? `${soft1.status}:${soft1.sha256.slice(0, 12)}` : null;
+  // soft-404 calibration: random paths through core/baseline softBaseline.
+  // A fingerprint is only learnable from AGREEING random baselines (same status,
+  // pairwise body similarity ≥0.95) — two random paths with different bodies
+  // prove the origin serves real, distinct content, and treating the first body
+  // as the catch-all shape would delete genuine files that happen to share it.
+  const soft = await softBaseline(origin, { probes: 2, proxy: opts.proxy, timeoutMs: opts.timeoutMs });
+  const baseline: Baseline = { soft };
 
   // candidate set: targets x suffixes + root dumps
   const targets = input.targets ?? DEFAULT_TARGETS;
@@ -97,15 +98,14 @@ export const findBackups = async (input: BackupFindInput): Promise<BackupFindRes
   for (const url of list) {
     const r = await request(url, opts);
     probed++;
+    // A backup is a readable 200 that is not the soft-404 page, a login wall,
+    // a denial, a WAF page or an SPA shell — core/verdict decides all of that.
     if (r.status !== 200 || r.bytes === 0) continue;
-    if (softFp !== null && `${r.status}:${r.sha256.slice(0, 12)}` === softFp) continue; // soft-404
-    // content-type sanity: backups are files; an HTML page that is the SPA
-    // shell for everything (same bytes as /) is routing noise — drop when the
-    // body is byte-identical to the root fetch.
+    const j = judge(baseline, { ...r, url }, { requestedPath: new URL(url).pathname });
+    if (j.kind === "miss") continue;
     found.push({ url, status: r.status, bytes: r.bytes, contentType: r.contentType });
   }
 
-  const bodyStr = JSON.stringify({ probed, found }, null, 2);
-  const art = await writeArtifact(input.outputRoot, "backup_candidates.json", bodyStr);
+  const art = await writeJson(input.outputRoot, "backup_candidates.json", { probed, found });
   return { probed, found, artifacts: [art] };
 };

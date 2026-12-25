@@ -68,6 +68,16 @@ describe("judge — denied-ish 200 and shell pages", () => {
     expect(judge(base, R({ status: 200, body: "<div id=root></div>" }))).toMatchObject({ reason: "shell-page" });
     expect(judge(base, R({ status: 200, body: html("g", 400, "<table>" + "<tr><td>1</td></tr>".repeat(10) + "</table>") })).kind).toBe("hit");
   });
+  it("a FILE served with a non-HTML content type is never a shell, even when it starts with '<' (php/xml source)", () => {
+    // "<?php …" starts with '<': the leading-'<' sniff must defer to an explicit file type.
+    const php = "<?php\ndefine('DB_HOST', 'db.internal');\n$cfg = array('user' => 'app');\n";
+    expect(judge(base, R({ status: 200, body: php, contentType: "application/octet-stream" }))).toMatchObject({ kind: "hit" });
+    expect(judge(base, R({ status: 200, body: php, contentType: "text/x-php" }))).toMatchObject({ kind: "hit" });
+    expect(judge(base, R({ status: 200, body: "<xml><config/></xml>", contentType: "application/xml" }))).toMatchObject({ kind: "hit" });
+    // but a server that labels a skeleton page text/html (or sends no type) is still a shell
+    expect(judge(base, R({ status: 200, body: "<div id=root></div>", contentType: "text/html; charset=utf-8" }))).toMatchObject({ reason: "shell-page" });
+    expect(judge(base, R({ status: 200, body: "<div id=root></div>", contentType: "" }))).toMatchObject({ reason: "shell-page" });
+  });
 });
 
 describe("judge — same as baseline / WAF / errors", () => {

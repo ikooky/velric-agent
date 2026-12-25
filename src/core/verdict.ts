@@ -68,7 +68,12 @@ const is3xx = (s: number): boolean => s >= 300 && s < 400;
 const shellSuspect = (r: Response): boolean => {
   if (!is2xx(r.status)) return false;
   if (r.contentType.includes("json") || r.contentType.includes("javascript")) return false;
-  const html = r.contentType.includes("html") || r.body.trimStart().startsWith("<");
+  // Content type decides: an explicit non-HTML type (octet-stream, zip, text/x-php,
+  // image/svg+xml …) is a FILE, not a page — "<?php" / "<xml" must not trip the shell
+  // rule. The leading-"<" sniff only applies when the type is absent/generic.
+  const ct = r.contentType.split(";")[0]!.trim().toLowerCase();
+  if (ct && !["text/html", "application/xhtml+xml"].includes(ct)) return false;
+  const html = ct === "text/html" || ct === "application/xhtml+xml" || r.body.trimStart().startsWith("<");
   if (!html) return false;
   // SPA index / skeleton: markup with almost no visible text (client-side router answers 200 for everything).
   if (r.body.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim().length < 200) return true;
