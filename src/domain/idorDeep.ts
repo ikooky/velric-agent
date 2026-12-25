@@ -1,11 +1,16 @@
+import { differential, type Variant } from "../strategies/differential.js";
 import { writeJson } from "../core/artifacts.js";
-import { request, type FetchResult } from "../core/http.js";
+import { request, type FetchResult, type Identity } from "../core/http.js";
 import { normalizeBody, charSimilarity } from "../core/text.js";
-import { join } from "node:path";
 
 /** IDOR deep probe: beyond the numeric +1 prescreen — path-segment IDs,
  *  UUID/numeric swaps, POST body ID params, and response-content
- *  differentials (not just status). */
+ *  differentials (not just status). This file declares the id slots and
+ *  variants, the three-reference oracle (owner / anonymous denial / variant),
+ *  the identity-field evidence and the write-count self-proof; the owner
+ *  baseline, per-variant admissibility (login page / redirect / WAF / denial-
+ *  shaped 200 / SPA shell / transport error) and case records come from
+ *  strategies/differential (core/verdict). */
 
 export interface IdorDeepInput {
   /** endpoints merged.json-style: [{method, path, fields:[{name,in}]}] */
@@ -28,6 +33,8 @@ export interface IdorDeepInput {
   readonly writeMethod?: string;
 }
 
+export type IdorDeepVerdict = "idor-suspect" | "idor-confirmed" | "idor-confirmed-identity" | "idor-confirmed-write" | "public-or-unprotected" | "same-response" | "not-found" | "denied" | "skip";
+
 export interface IdorDeepCandidate {
   readonly url: string;
   readonly method: string;
@@ -39,7 +46,7 @@ export interface IdorDeepCandidate {
   readonly variantStatus: number;
   /** content differential (sha256 prefix) — same status but different body = data leak */
   readonly contentDiff: boolean;
-  readonly verdict: "idor-suspect" | "idor-confirmed" | "idor-confirmed-identity" | "idor-confirmed-write" | "public-or-unprotected" | "same-response" | "not-found" | "denied" | "skip";
+  readonly verdict: IdorDeepVerdict;
   /** Three-reference oracle detail (owner/attacker/denied): similarity to
    *  baseline and to the anonymous reference. */
   readonly oracle?: { simOwner: number; simDenied: number };
@@ -77,7 +84,7 @@ const variantsOf = (value: string, objectIds: readonly string[]): string[] => {
  *  swap the inner id, re-encode in the same shape. */
 
 /** Identity-field extraction (pentest-ai sequential-identity confirmation):
- *  pull owner-identifying values from a JSON/HTML response. */
+ * pull owner-identifying values from a JSON/HTML response. */
 const IDENTITY_KEYS = /(?:email|username|user_name|userName|phone|mobile|nickname|nick_name|full_?name)/i;
 const extractIdentities = (body: string): Record<string, string> => {
   const out: Record<string, string> = {};
@@ -116,8 +123,11 @@ const stripCredentialHeaders = (headers?: Record<string, string>): Record<string
   return Object.keys(out).length > 0 ? out : undefined;
 };
 
+const fingerprint = (r: FetchResult): string => `${r.status}:${r.sha256?.slice(0, 16) ?? ""}`;
+
 export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResult> => {
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
+  const identity: Identity = { kind: "cookie", value: input.cookie };
+  const wire = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000 };
   const objectIds = input.objectIds ?? [];
 
   const targets = input.endpoints
@@ -151,86 +161,101 @@ export const probeIdorDeep = async (input: IdorDeepInput): Promise<IdorDeepResul
       // caller explicitly opted in (same gate as massAssign/replayTamper).
       if (id.kind === "body" && !["GET", "HEAD", "OPTIONS"].includes(method) && input.applyBodyIdor !== true && input.writeMode !== true) continue;
       const baseBody = id.kind === "body" ? JSON.stringify({ [id.name]: original }) : undefined;
-      const baseCall = await request(url.toString(), { ...opts, method, body: baseBody });
-      if (baseCall.status === 0 || baseCall.status >= 400) continue;
-      const baseFp = `${baseCall.status}:${baseCall.sha256?.slice(0, 16) ?? ""}`;
-      // Baseline stability: fetch the SAME url twice — if the body hash moves
-      // between two identical requests the endpoint embeds per-request noise
-      // (timestamp/nonce/render id) and raw-hash differentials are worthless;
-      // degrade to status-only verdicts for this endpoint.
-      const baseCall2 = await request(url.toString(), { ...opts, method, body: baseBody });
-      const noisy = baseCall2.status === baseCall.status && (baseCall2.sha256?.slice(0, 16) ?? "") !== (baseCall.sha256?.slice(0, 16) ?? "");
+      const spec = { url: url.toString(), method, body: baseBody, headers: input.headers, identity };
+      const param = id.kind === "path" ? `segment:${original}` : id.name;
+      const swap = (v: string): string => {
+        if (id.kind === "path") return sub(spec.url, original, v);
+        if (id.kind === "query") { const u2 = new URL(spec.url); u2.searchParams.set(id.name, v); return u2.toString(); }
+        return spec.url;
+      };
+      const values = variantsOf(original, objectIds);
 
-      // Deno-refs: three-reference oracle (Auto-IDOR) needs the anonymous
-      // "correct denial" reference for the SAME object the baseline owns.
-      const deniedRef = await request(url.toString(), { ...opts, method, body: baseBody, headers: stripCredentialHeaders(input.headers), identity: { kind: "cookie", value: undefined } as const });
-      let deniedRefBody: string | null = deniedRef.status >= 200 && deniedRef.status < 300 ? deniedRef.body : null;
-
-      for (const v of variantsOf(original, objectIds)) {
-        let target: string;
-        let body: string | undefined;
-        if (id.kind === "path") {
-          target = sub(url.toString(), original, v);
-        } else if (id.kind === "query") {
-          const u2 = new URL(url.toString());
-          u2.searchParams.set(id.name, v);
-          target = u2.toString();
-        } else {
-          target = url.toString();
-          body = JSON.stringify({ [id.name]: v });
-        }
-        // write-IDOR mode: attempt mutation instead of read; verify via read-back
-        if (input.writeMode === true) {
+      if (input.writeMode === true) {
+        // write-IDOR mode: attempt mutation instead of read; verify via the server's own
+        // write counter (modified/updated/matched/n/ok > 0, or status:"success").
+        const baseCall = await request(spec.url, { ...wire, ...spec });
+        if (baseCall.status === 0 || baseCall.status >= 400) continue;
+        for (const v of values) {
+          const target = swap(v);
           const wBody = JSON.stringify({ ...(input.writePayload ?? { message: "IDOR-WRITE-PROBE" }), ...(id.kind === "body" ? { [id.name]: v } : {}) });
-          const w = await request(target, { ...opts, method: input.writeMethod ?? "PATCH", body: wBody, headers: { "content-type": "application/json", ...(opts.headers ?? {}) } });
-          // 服务器自证: modified/updated/matched 计数字段 > 0 (Mongo/ORM写响应)
+          const w = await request(target, { ...wire, method: input.writeMethod ?? "PATCH", body: wBody, headers: { "content-type": "application/json", ...(input.headers ?? {}) }, identity });
           let writeCount = 0;
           try { const wj = JSON.parse(w.body) as Record<string, unknown>; for (const k of ["modified", "updated", "matched", "n", "ok"]) { const n = Number(wj[k]); if (Number.isFinite(n)) { writeCount = Math.max(writeCount, n); } } if (typeof wj["status"] === "string" && wj["status"] === "success") writeCount = Math.max(writeCount, 1); } catch { /* non-JSON */ }
           const mutated = w.status >= 200 && w.status < 300 && writeCount > 0;
-          candidates.push({ url: target, method: input.writeMethod ?? "PATCH", param: id.kind === "path" ? `segment:${original}` : id.name, location: id.kind, original, variant: v, originalStatus: baseCall.status, variantStatus: w.status, contentDiff: mutated, verdict: mutated ? "idor-confirmed-write" : (w.status === 401 || w.status === 403 ? "denied" : w.status === 404 ? "not-found" : "same-response") });
-          continue;
+          candidates.push({ url: target, method: input.writeMethod ?? "PATCH", param, location: id.kind, original, variant: v, originalStatus: baseCall.status, variantStatus: w.status, contentDiff: mutated, verdict: mutated ? "idor-confirmed-write" : (w.status === 401 || w.status === 403 ? "denied" : w.status === 404 ? "not-found" : "same-response") });
         }
-        const r = await request(target, { ...opts, method, body });
-        if (r.status === 0) continue;
-        const fp = `${r.status}:${r.sha256?.slice(0, 16) ?? ""}`;
-        const common = { url: target, method: e.method, param: id.kind === "path" ? `segment:${original}` : id.name, location: id.kind, original, variant: v, originalStatus: baseCall.status, variantStatus: r.status };
-        const effFp = noisy ? `${r.status}:` : fp;
-        if (effFp === (noisy ? `${baseCall.status}:` : baseFp)) {
-          candidates.push({ ...common, contentDiff: false, verdict: "same-response" });
-        } else if (r.status === 404) {
-          candidates.push({ ...common, contentDiff: false, verdict: "not-found" });
-        } else if (r.status === 401 || r.status === 403) {
-          candidates.push({ ...common, contentDiff: false, verdict: "denied" });
-        } else if (r.status >= 200 && r.status < 300) {
+        continue;
+      }
+
+      // Baseline stability: fetch the SAME url twice — if the body hash moves
+      // between two identical requests the endpoint embeds per-request noise
+      // (timestamp/nonce/render id) and raw-hash differentials are worthless;
+      // degrade to status-only verdicts for this endpoint. (Module rule; the
+      // engine's single unchanged baseline cannot show this.)
+      const baseCall = await request(spec.url, { ...wire, ...spec });
+      if (baseCall.status === 0 || baseCall.status >= 400) continue;
+      const baseCall2 = await request(spec.url, { ...wire, ...spec });
+      const noisy = baseCall2.status === baseCall.status && fingerprint(baseCall2) !== fingerprint(baseCall);
+
+      // Three-reference oracle (Auto-IDOR) needs the anonymous "correct denial"
+      // reference for the SAME object the baseline owns.
+      const deniedRef = await request(spec.url, { ...wire, ...spec, headers: stripCredentialHeaders(input.headers), identity: { kind: "cookie", value: undefined } });
+      const deniedRefBody: string | null = deniedRef.status >= 200 && deniedRef.status < 300 ? deniedRef.body : null;
+
+      const variants: Variant[] = values.map((v) => ({ name: v, mutate: () => ({ ...spec, url: swap(v), body: id.kind === "body" ? JSON.stringify({ [id.name]: v }) : baseBody }) }));
+
+      const r = await differential(spec, variants, {
+        outputRoot: input.outputRoot,
+        artifactName: "idor_deep.json",
+        ...wire,
+        // The owner baseline is served as the reference for the hash and similarity rules but is
+        // NOT an "unchanged" reference for judge: identical content IS the module's own
+        // `same-response` verdict and the row has to exist.
+        baseline: { unchanged: false },
+        // Module oracle on top of core/verdict, on EVERY response so each variant carries a full
+        // row (a login page / redirect / WAF / shell is `skip`, never a missing row); similarity and
+        // identity evidence are computed on the FULL body and handed back as the finished record.
+        oracleOnAny: true,
+        oracle: ({ response, baseline, variant, verdict }) => {
+          const v = variant.name;
+          const record = (verdict: IdorDeepVerdict, contentDiff = false, extra: Partial<Pick<IdorDeepCandidate, "oracle" | "identityEvidence">> = {}): IdorDeepCandidate =>
+            ({ url: swap(v), method: e.method, param, location: id.kind, original, variant: v, originalStatus: baseline?.status ?? baseCall.status, variantStatus: response.status, contentDiff, verdict, ...extra });
+          // Identical fingerprint (status-only when the endpoint is noisy) = nothing changed.
+          const same = noisy ? response.status === baseCall.status : fingerprint(response) === fingerprint(baseCall);
+          if (same) return { hit: false, note: "same-response", data: record("same-response") };
+          if (verdict.kind === "miss") {
+            // Generic non-evidence shape. judge's own `denied` (a genuine 401/403) and a denial
+            // served in a 200 envelope (gateway "200 + JSON error") keep the `denied` name, as does
+            // a 404; a WAF block page (even when served as 403), a login page, a redirect, a shell
+            // or a transport error is `skip` — the row stays, the finding does not.
+            const named = verdict.reason === "denied" || verdict.reason === "deniedish-200" ? "denied" : response.status === 404 ? "not-found" : undefined;
+            return { hit: false, note: verdict.reason, data: record(named ?? "skip") };
+          }
           // 2xx with DIFFERENT content than the caller's own object = data of another principal.
           // Three-reference oracle (Auto-IDOR): confirmed ⟺ attacker ≈ owner
           // AND attacker ≉ denied(anon). attacker ≈ denied → public endpoint,
           // not IDOR. Owner baseline failed → inconclusive, stay suspect.
-          const nVar = normalizeBody(r.body);
+          const nVar = normalizeBody(response.body);
           const nOwn = normalizeBody(baseCall.body);
           const simOwner = charSimilarity(nVar, nOwn);
           const simDenied = deniedRefBody === null ? 0 : charSimilarity(nVar, normalizeBody(deniedRefBody));
-          const idsVar = extractIdentities(r.body);
+          const idsVar = extractIdentities(response.body);
           const idsOwn = extractIdentities(baseCall.body);
-          const distinctIdentity = Object.keys(idsVar).filter(
-            (k) => idsOwn[k] !== undefined && idsVar[k] !== idsOwn[k],
-          );
-          if (simDenied > 0.9) {
-            candidates.push({ ...common, contentDiff: false, oracle: { simOwner, simDenied }, verdict: "public-or-unprotected" });
-          } else if (simOwner >= 0.85 && distinctIdentity.length > 0) {
-            candidates.push({ ...common, contentDiff: true, oracle: { simOwner, simDenied }, identityEvidence: distinctIdentity.map((k) => `${k}: ${idsOwn[k]} → ${idsVar[k]}`).join("; "), verdict: "idor-confirmed-identity" });
-          } else if (simOwner >= 0.85) {
-            candidates.push({ ...common, contentDiff: true, oracle: { simOwner, simDenied }, verdict: "idor-confirmed" });
-          } else {
-            candidates.push({ ...common, contentDiff: true, oracle: { simOwner, simDenied }, verdict: "idor-suspect" });
-          }
-        } else {
-          candidates.push({ ...common, contentDiff: false, verdict: "skip" });
-        }
-      }
+          const distinctIdentity = Object.keys(idsVar).filter((k) => idsOwn[k] !== undefined && idsVar[k] !== idsOwn[k]);
+          const oracle = { simOwner, simDenied };
+          if (simDenied > 0.9) return { hit: false, note: "public-or-unprotected", data: record("public-or-unprotected", false, { oracle }) };
+          const identityEvidence = distinctIdentity.map((k) => `${k}: ${idsOwn[k]} → ${idsVar[k]}`).join("; ");
+          if (simOwner >= 0.85 && distinctIdentity.length > 0) return { hit: true, note: `identity ${identityEvidence}`, data: record("idor-confirmed-identity", true, { oracle, identityEvidence }) };
+          if (simOwner >= 0.85) return { hit: true, note: `sim=${simOwner.toFixed(3)}`, data: record("idor-confirmed", true, { oracle }) };
+          return { hit: true, note: `sim=${simOwner.toFixed(3)}`, data: record("idor-suspect", true, { oracle }) };
+        },
+      });
+
+      candidates.push(...r.cases.map((c) => c.data as IdorDeepCandidate));
     }
   }
 
+  // The engine's per-case document is replaced by the module's frozen document (same file name).
   const artifact = await writeJson(input.outputRoot, "idor_deep.json", { probed: targets.length, candidates });
   return { probed: targets.length, candidates, artifacts: [artifact] };
 };
