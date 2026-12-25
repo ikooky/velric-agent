@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHash, createDecipheriv } from "node:crypto";
 import { isAbsolute } from "node:path";
-import { writeArtifact } from "../core/artifacts.js";
+import { writeJson } from "../core/artifacts.js";
 
 /** Encrypted-response envelope breaker for app/web fronts whose bundle embeds
  *  the cipher. Locates AES key material in harvested bundles (static class
@@ -19,8 +19,10 @@ export interface EnvelopeInput {
   readonly outputRoot: string;
   /** Candidate interface keys harvested from bundles; each is tried. */
   readonly keys: readonly string[];
-  /** Optional custom deriver; default = dual-SHA256 split scheme. */
+  /** Optional custom deriver (aes-256-cbc, 12-byte salt prefix). */
   readonly deriver?: (key: string, cipher: Buffer) => { key: Buffer; iv: Buffer };
+  /** Restrict to named built-in schemes; default = all. */
+  readonly schemes?: readonly string[];
 }
 
 export interface EnvelopeResult {
@@ -86,6 +88,32 @@ const loadResponse = async (response: string): Promise<string> => {
   return response;
 };
 
+/** Built-in derivation schemes. Each says how the secret becomes the AES key/IV and where
+ *  the ciphertext starts. `dual-sha256-split` is the one seen in Flutter fronts whose bundle
+ *  ships an interfaceKey; the others are the common shapes (raw key, md5(key) twice, sha256
+ *  key + prefixed IV, AES-128-ECB). */
+export interface DeriverSpec {
+  readonly name: string;
+  readonly derive: (secret: string, cipher: Buffer) => { key: Buffer; iv?: Buffer; algo: string; offset: number };
+}
+const md5 = (v: string | Buffer): Buffer => createHash("md5").update(v).digest();
+export const ENVELOPE_SCHEMES: readonly DeriverSpec[] = [
+  { name: "dual-sha256-split", derive: (secret, cipher) => { const { key, iv } = dualShaSplit(secret, cipher); return { key, iv, algo: "aes-256-cbc", offset: 12 }; } },
+  { name: "raw-key", derive: (secret, cipher) => ({ key: Buffer.from(secret.padEnd(32, "\0").slice(0, 32), "utf8"), iv: cipher.subarray(0, 16), algo: "aes-256-cbc", offset: 16 }) },
+  { name: "md5-key-iv", derive: (secret) => ({ key: md5(secret), iv: md5(md5(secret).toString("hex")), algo: "aes-128-cbc", offset: 0 }) },
+  { name: "sha256-key-iv-prefix", derive: (secret, cipher) => ({ key: createHash("sha256").update(secret).digest(), iv: cipher.subarray(0, 16), algo: "aes-256-cbc", offset: 16 }) },
+  { name: "aes-128-ecb", derive: (secret) => ({ key: md5(secret), algo: "aes-128-ecb", offset: 0 }) },
+  { name: "aes-256-ecb", derive: (secret) => ({ key: createHash("sha256").update(secret).digest(), algo: "aes-256-ecb", offset: 0 }) },
+];
+
+const tryDeriver = (spec: DeriverSpec, secret: string, cipher: Buffer): string => {
+  const { key, iv, algo, offset } = spec.derive(secret, cipher);
+  const body = cipher.subarray(offset);
+  // ECB takes no IV — Node requires an explicit null (a 2-arg call is rejected); hence the cast.
+  const d = createDecipheriv(algo, key, (iv ?? null) as Buffer);
+  return Buffer.concat([d.update(body), d.final()]).toString("utf8");
+};
+
 export const crackEnvelope = async (input: EnvelopeInput): Promise<EnvelopeResult> => {
   const raw = await loadResponse(input.response);
   let doc: { code?: number; data?: string };
@@ -97,32 +125,27 @@ export const crackEnvelope = async (input: EnvelopeInput): Promise<EnvelopeResul
   let keyUsed: string | undefined;
   let plaintext: string | undefined;
   let parsed: unknown;
+  let schemeUsed: string | undefined;
+  const specs: readonly DeriverSpec[] = input.deriver ? [{ name: "custom", derive: (k, c) => { const { key, iv } = input.deriver!(k, c); return { key, iv, algo: "aes-256-cbc", offset: 12 }; } }] : (input.schemes ? ENVELOPE_SCHEMES.filter((x) => input.schemes!.includes(x.name)) : ENVELOPE_SCHEMES);
   for (const key of input.keys) {
-    if (input.deriver) {
+    for (const spec of specs) {
       try {
-        const { key: k, iv } = input.deriver(key, cipher);
-        const d = createDecipheriv("aes-256-cbc", k, iv);
-        const out = Buffer.concat([d.update(cipher.subarray(12)), d.final()]).toString("utf8");
-        tried.push({ key, ok: true, note: `custom deriver ok, ${out.length} chars` });
-        cracked = true; keyUsed = key; plaintext = out;
+        const out = tryDeriver(spec, key, cipher);
+        // A padding-valid decrypt of the wrong key yields garbage: require printable-dominant text.
+        const printable = [...out.slice(0, 256)].filter((ch) => ch === "\n" || ch === "\t" || (ch >= " " && ch <= "~")).length / Math.max(1, Math.min(256, out.length));
+        if (printable < 0.9) { tried.push({ key, ok: false, note: `${spec.name}: padding ok but not text` }); continue; }
+        tried.push({ key, ok: true, note: `${spec.name} ok, ${out.length} chars` });
+        cracked = true; keyUsed = key; plaintext = out; schemeUsed = spec.name;
         try { parsed = out === "nil" ? null : JSON.parse(out); } catch { parsed = undefined; }
         break;
-      } catch (e) { tried.push({ key, ok: false, note: (e as Error).message.slice(0, 60) }); }
-      continue;
+      } catch (e) { tried.push({ key, ok: false, note: `${spec.name}: ${(e as Error).message.slice(0, 40)}` }); }
     }
-    const r = unwrapEnvelope(key, doc.data);
-    if (r) {
-      tried.push({ key, ok: true, note: `AES-256-CBC ok, ${r.text.length} chars` });
-      cracked = true; keyUsed = key; plaintext = r.text; parsed = r.json;
-      break;
-    }
-    tried.push({ key, ok: false, note: "padding/derivation mismatch" });
+    if (cracked) break;
   }
-  const body = JSON.stringify({ cracked, keyUsed, parsed, tried }, null, 2);
-  const artifact = await writeArtifact(input.outputRoot, "envelope.json", body);
+  const artifact = await writeJson(input.outputRoot, "envelope.json", { cracked, keyUsed, scheme: schemeUsed ?? "none", parsed, tried });
   return {
     cracked, keyUsed,
-    scheme: input.deriver ? "custom" : "aes-256-cbc dual-sha256-split",
+    scheme: schemeUsed ?? "none",
     plaintextPrefix: plaintext?.slice(0, 200),
     parsed, tried, artifacts: [artifact],
   };

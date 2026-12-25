@@ -518,7 +518,7 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     const { positional, flags, out, jobj, resolveProxy } = ctx;
   const [dir] = positional;
   const calls = await jobj<never[]>(flags, "calls");
-  if (!dir || !calls) { console.error("usage: app-api <outdir> --calls-file calls.json (array of {name,url,scheme{header,algo,key,message,headerValue},token?,bodyCipherKey?})"); return 2; }
+  if (!dir || !calls) { console.error("usage: app-api <outdir> --calls-file F  (array of {name,url,method?,body?,scheme{algo,key,material,placement},token?,bodyCipherKey?} — scheme shapes: core/signing)"); return 2; }
   const { callAppApi } = await import("../../domain/appApi.js");
   const r = await callAppApi({ calls, outputRoot: dir, proxy: await resolveProxy(flags), timeoutMs: Number(flags.timeout) || undefined });
   out({ results: r.results.map((x) => ({ name: x.name, status: x.status, ms: x.ms, decrypted: x.decrypted, decryptError: x.decryptError })), artifacts: r.artifacts });

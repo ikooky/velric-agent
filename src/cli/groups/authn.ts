@@ -178,12 +178,19 @@ export const AuthnHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   },
 
   "device-login": async (ctx) => {
-    const { positional, flags, out, resolveProxy } = ctx;
+    const { positional, flags, out, jobj, resolveProxy } = ctx;
   const [url, dir] = positional;
-  if (!url || !dir) { console.error("usage: device-login <loginUrl> <outdir> [--body-template T]"); return 2; }
+  if (!url || !dir) { console.error("usage: device-login <loginUrl> <outdir> [--body-template T] [--extra-body[-file] JSON] [--sign-scheme[-file] JSON] [--cipher-key K]"); return 2; }
   const { probeDeviceLogin } = await import("../../domain/deviceLogin.js");
-  const r = await probeDeviceLogin({ url, outputRoot: dir, bodyTemplate: typeof flags["body-template"] === "string" ? flags["body-template"] : undefined, cipherKey: typeof flags["cipher-key"] === "string" ? flags["cipher-key"] : undefined, proxy: await resolveProxy(flags) });
-  out({ working: r.working, unlimited: r.unlimited, artifacts: r.artifacts });
+  const r = await probeDeviceLogin({
+    url, outputRoot: dir,
+    bodyTemplate: typeof flags["body-template"] === "string" ? flags["body-template"] : undefined,
+    extraBody: await jobj<Record<string, unknown>>(flags, "extra-body"),
+    signScheme: await jobj<import("../../core/signing.js").SigningScheme>(flags, "sign-scheme"),
+    cipherKey: typeof flags["cipher-key"] === "string" ? flags["cipher-key"] : undefined,
+    proxy: await resolveProxy(flags),
+  });
+  out({ working: r.working, unlimited: r.unlimited, minted: r.minted, artifacts: r.artifacts });
   return r.working.length ? 0 : 1;
   },
 };

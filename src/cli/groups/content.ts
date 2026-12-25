@@ -221,9 +221,9 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   },
 
   "envelope-break": async (ctx) => {
-    const { positional, flags, out, jarrObj } = ctx;
+    const { positional, flags, out, jarr, jarrObj } = ctx;
   const [responseArg, dir] = positional;
-  if (!responseArg || !dir) { console.error("usage: envelope-break <envelope.json|inline> <outdir> --keys k1,k2 | --keys-file F | --keys-from-bundle <jsFileOrDir>"); return 2; }
+  if (!responseArg || !dir) { console.error("usage: envelope-break <envelope.json|inline> <outdir> --keys k1,k2 | --keys-file F | --keys-from-bundle <jsFileOrDir> [--scheme all|name,…]"); return 2; }
   const inline = (await jarrObj<string>(flags, "keys")) ?? [];
   let keys = inline;
   // Candidate keys straight out of a harvested bundle (file or directory of .js).
@@ -239,7 +239,7 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   }
   if (keys.length === 0) { console.error("no candidate keys: pass --keys k1,k2, --keys-file F or --keys-from-bundle <jsFileOrDir>"); return 2; }
   const { crackEnvelope } = await import("../../domain/envelopeBreak.js");
-  const r = await crackEnvelope({ response: responseArg, outputRoot: dir, keys });
+  const r = await crackEnvelope({ response: responseArg, outputRoot: dir, keys, schemes: jarr(flags, "scheme")?.[0] === "all" || !jarr(flags, "scheme") ? undefined : jarr(flags, "scheme") });
   out({ cracked: r.cracked, keyUsed: r.keyUsed, scheme: r.scheme, plaintextPrefix: r.plaintextPrefix, parsed: r.parsed, tried: r.tried, artifacts: r.artifacts });
   return r.cracked ? 0 : 1;
   },
