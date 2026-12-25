@@ -147,3 +147,24 @@ describe("docs in sync", () => {
     expect(run()).toBe(0);
   });
 });
+
+describe("command metadata", () => {
+  it("META covers exactly the 130 commands, every entry has ≥1 playbook, no orphans", async () => {
+    const { GROUPS, handlerDoc } = await import("../src/cli/registry.js");
+    const { META } = await import("../src/cli/meta.js");
+    const cmds = GROUPS.flatMap((g) => Object.keys(g.handlers));
+    expect(cmds).toHaveLength(130);
+    expect(Object.keys(META).sort()).toEqual([...cmds].sort());
+    for (const g of GROUPS) for (const [cmd, fn] of Object.entries(g.handlers)) {
+      const doc = handlerDoc(cmd, fn);
+      expect(doc.playbooks?.length ?? 0, cmd).toBeGreaterThan(0);
+      for (const pb of doc.playbooks ?? []) expect(pb).toMatch(/^[a-z-]+$/);
+    }
+    const PLAYBOOKS = ["external-attack-surface", "web-application", "api-security", "authn", "business-logic", "transport", "backend-services", "mobile-application", "binary-reverse", "reporting-workflow"];
+    for (const m of Object.values(META)) for (const pb of m.playbooks) expect(PLAYBOOKS).toContain(pb);
+  });
+  it("every group has 1–6 golden-path rows", async () => {
+    const { GROUPS } = await import("../src/cli/registry.js");
+    for (const g of GROUPS) { expect(g.goldenPath.length, g.id).toBeGreaterThanOrEqual(1); expect(g.goldenPath.length).toBeLessThanOrEqual(6); for (const r of g.goldenPath) expect(r).toHaveLength(3); }
+  });
+});
