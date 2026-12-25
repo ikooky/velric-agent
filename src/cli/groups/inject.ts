@@ -55,7 +55,7 @@ export const InjectHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const strList = (v: string | boolean | undefined): string[] | undefined => typeof v === "string" && v.length > 0 ? v.split(",").map(x => x.trim()).filter(Boolean) : undefined;
   const r = await probeHpp({ baseUrl: url, outputRoot: dir, params: strList(flags.params) ?? ["id", "q", "page", "redirect", "url"], expectedValue: typeof flags.expected === "string" ? flags.expected : undefined, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ probed: r.probed, findings: r.findings.length, detail: r.findings.slice(0, 10), artifacts: r.artifacts });
-  return 0;
+  return r.findings.length ? 0 : 1;
   },
   "redirect-traverse": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
