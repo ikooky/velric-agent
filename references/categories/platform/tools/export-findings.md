@@ -14,7 +14,7 @@ platform · findings csv/json/md/sarif export
 
 ## Output
 
-
+files[] (csv/json/md/sarif paths)
 
 **Exit**: 0 on success, 2 on usage
 

@@ -14,7 +14,7 @@ content · traffic recording proxy
 
 ## Output
 
-
+exchanges recorded (ndjson path), seconds
 
 **Exit**: 0 命中 / 1 运行无发现 / 2 用法错
 

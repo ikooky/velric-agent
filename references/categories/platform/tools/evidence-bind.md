@@ -14,7 +14,7 @@ platform · evidence binding lifecycle
 
 ## Output
 
-
+bindings[].findingId, version
 
 **Exit**: 0 on success, 2 on usage
 

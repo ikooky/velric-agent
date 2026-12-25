@@ -14,7 +14,7 @@ content · traffic search/get
 
 ## Output
 
-
+per subcommand (list / filter)
 
 **Exit**: 0 on success, 2 on usage
 
