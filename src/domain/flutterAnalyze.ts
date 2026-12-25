@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { writeArtifact, artifactPath, ensureDir } from "../core/artifacts.js";
+import { writeJson } from "../core/artifacts.js";
 import { unzipSync, type UnzipFileInfo } from "fflate";
 
 /** Upper bound on a single decompressed .so. Real libapp.so tops out around
@@ -19,25 +19,35 @@ const MAX_APK_BYTES = 1024 * 1024 * 1024;
 export interface FlutterInput {
   readonly apkOrSo: string;
   readonly outputRoot: string;
-  /** External Dart AOT disassembler invoked as `TOOL <libdir> <outdir>`; when
-   *  omitted only the static layer runs. */
-  readonly disassembler?: string;
-  readonly maxStrings?: number;
+  /** blutter's `pp.txt` (Object Pool dump, one `[pp+0xN] String: value` per line). When given,
+   *  strings come from the real pool in order — identifiers sit next to their values — and the
+   *  output is tagged `object-pool`; without it the printable-runs fallback is tagged `strings-fallback`. */
+  readonly ppFile?: string;
 }
 
 export interface FlutterFinding {
   readonly kind: "domain" | "route" | "key" | "dart-class" | "version";
   readonly value: string;
   readonly where: string;
+  /** For keys: the identifier that named this value (pool neighbour or `name=` form). */
+  readonly label?: string;
+  /** labeled = an identifier named it; entropy = key-shaped with no name. */
+  readonly confidence?: "labeled" | "entropy";
 }
+
+export interface FlutterEndpoint { readonly path: string; readonly host?: string }
+export interface FlutterSigningHint { readonly header?: string; readonly template?: string; readonly algo?: string }
 
 export interface FlutterResult {
   readonly input: string;
   readonly libappBytes: number;
   readonly dartVersion?: string;
+  readonly extraction: "object-pool" | "object-pool-empty" | "strings-fallback";
+  readonly poolStrings: number;
   readonly findings: FlutterFinding[];
+  readonly endpoints: FlutterEndpoint[];
+  readonly signing: FlutterSigningHint;
   readonly counts: Record<string, number>;
-  readonly disasm?: { readonly ok: boolean; readonly note: string };
   readonly artifacts: { path: string; bytes: number }[];
 }
 
@@ -49,6 +59,21 @@ const STATIC_KEY_RE = /(?:interfaceKey|imgKey|eventSignKey|signKey)\s*=\s*["']([
 const JWT_RE = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
 const DART_CLASS_RE = /package:([a-z0-9_]+)\/([a-zA-Z0-9_/.]+\.dart)/g;
 const VERSION_RE = /Dart version:\s*([\d.]+)|dart-lang[/\\]sdk@v?([\d.]+)/;
+
+/** blutter pp.txt: `[pp+0xOFFSET] String: value` — one pool object per line, in pool order. */
+const PP_STRING_RE = /^\[pp\+0x[0-9a-f]+\] String: (.*)$/;
+export const parsePoolStrings = (ppText: string): string[] => {
+  const out: string[] = [];
+  for (const line of ppText.split(/\r?\n/)) { const m = PP_STRING_RE.exec(line); if (m) out.push(m[1]!); }
+  return out;
+};
+
+const KEY_NAMES = /^(?:interfaceKey|imgKey|signKey|secretKey|appSecret|apiKey|api_key|hmacKey|eventSignKey|signKey)$/i;
+const SIGN_TEMPLATE_RE = /\{(?:ts|timestamp)\}.*\{sign\}|\{sign\}.*\{(?:nonce|ts|timestamp)\}/;
+const SIGN_HEADER_RE = /^(?:x-[a-z-]*sign|x-api-key|x-sign|x-signature|sign|signature|authorization)$/i;
+const SIGN_ALGO_RE = /^(?:sha1|sha256|md5|hmac-sha1|hmac-sha256|HmacSHA1|HmacSHA256)$/i;
+const ENDPOINT_RE = /^\/(?:api|app|v\d|rest|officialWebsite|media|vid|mine|user|auth|login|pay|order|buy|vip|checkin|h5)\/[a-zA-Z0-9_/.-]*$/;
+const isMask = (v: string): boolean => /^(ff|3f|00|7f)/i.test(v) && /^(.)\1*$|^\w$/.test(v.slice(0, 2)) && new Set(v.slice(0, 4).split("")).size === 1;
 
 const printableRuns = (buf: Buffer, minLen: number, cap: number): string[] => {
   const out: string[] = [];
@@ -65,22 +90,13 @@ const printableRuns = (buf: Buffer, minLen: number, cap: number): string[] => {
   return out;
 };
 
-const runTool = (cmd: string, args: string[]): Promise<{ ok: boolean; note: string }> => new Promise((resolve) => {
-  const p = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
-  let err = "";
-  p.stderr.on("data", (c) => { err += c; });
-  p.on("error", (e) => resolve({ ok: false, note: `spawn failed: ${e.message}` }));
-  p.on("close", (code) => resolve({ ok: code === 0, note: code === 0 ? "external disassembler exited 0" : `exit ${code}${err ? `: ${err.slice(0, 120)}` : ""}` }));
-  setTimeout(() => { p.kill("SIGKILL"); }, 15 * 60_000);
-});
-
 export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult> => {
   // Size gate applies to EVERY input (apk / so / no extension): the file is
   // attacker-suppliable and is read whole into memory.
   const st = await stat(input.apkOrSo);
   if (st.size > MAX_APK_BYTES) throw new Error(`input too large (${st.size} bytes > ${MAX_APK_BYTES})`);
   const raw = await readFile(input.apkOrSo);
-  const cap = input.maxStrings ?? 400_000;
+  const cap = 400_000;
   let libapp: Buffer | null = null;
   let libflutter: Buffer | null = null;
   if (raw[0] === 0x50 && raw[1] === 0x4b) {
@@ -102,15 +118,23 @@ export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult
   }
   if (!libapp) throw new Error("no libapp.so found in input");
 
-  const strings = printableRuns(libapp, 6, cap);
+  // String source: the real object pool when a blutter dump is given, else printable runs.
+  let extraction: FlutterResult["extraction"] = "strings-fallback";
+  let strings: string[] = printableRuns(libapp, 6, cap);
+  if (input.ppFile) {
+    const pp = await readFile(input.ppFile, "utf8");
+    strings = parsePoolStrings(pp);
+    extraction = strings.length ? "object-pool" : "object-pool-empty";
+    if (!strings.length) strings = printableRuns(libapp, 6, cap);
+  }
   const joined = strings.join("\n");
   const findings: FlutterFinding[] = [];
   const seen = new Set<string>();
-  const push = (kind: FlutterFinding["kind"], value: string, where: string): void => {
+  const push = (kind: FlutterFinding["kind"], value: string, where: string, extra?: Pick<FlutterFinding, "label" | "confidence">): void => {
     const k = `${kind}:${value}`;
     if (seen.has(k) || value.length > 200) return;
     seen.add(k);
-    findings.push({ kind, value, where });
+    findings.push({ kind, value, where, ...(extra ?? {}) });
   };
 
   for (const m of joined.matchAll(DOMAIN_RE)) {
@@ -119,8 +143,8 @@ export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult
     push("domain", v, "libapp");
   }
   for (const m of joined.matchAll(ROUTE_RE)) push("route", m[0], "libapp");
-  for (const m of joined.matchAll(STATIC_KEY_RE)) push("key", `${m[1]}`, `libapp:${m[0].slice(0, 30)}`);
-  for (const m of joined.matchAll(KEY_RE)) push("key", m[1] ?? "", `libapp:${(m[0] ?? "").slice(0, 30)}`);
+  for (const m of joined.matchAll(STATIC_KEY_RE)) push("key", `${m[1]}`, `libapp:${m[0].slice(0, 30)}`, { label: m[0]?.split("=")[0]?.trim(), confidence: "labeled" });
+  for (const m of joined.matchAll(KEY_RE)) push("key", m[1] ?? "", `libapp:${(m[0] ?? "").slice(0, 30)}`, { label: (m[0] ?? "").split(/[=:]/)[0]?.trim(), confidence: "labeled" });
   for (const m of joined.matchAll(JWT_RE)) push("key", `${m[0].slice(0, 40)}…`, "libapp:jwt");
   const classes = new Set<string>();
   for (const m of joined.matchAll(DART_CLASS_RE)) classes.add(`${m[1]}/${m[2]}`);
@@ -130,34 +154,36 @@ export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult
     const version = ver[1] ?? ver[2] ?? "";
     if (version) { push("version", version, "libflutter"); }
   }
-  // Key-shaped static consts: high-entropy runs (hex32 / mixed alnum 16-64)
-  // adjacent to sign/key identifiers inside the run stream.
-  let prev = "";
-  for (const s of strings) {
-    // Bare hex32 with no sign-ish neighbour still matters (Dart symbol pools
-    // scatter identifier and value); mask constants (ff.. / 3f.. / 00..) are
-    // excluded. Tagged with the neighbour for triage.
-    if (/^[0-9a-f]{32}$/.test(s) && !/^(ff|3f|00|7f)/.test(s)) { push("key", s, `libapp:hex32@${prev.slice(0, 16)}`); }
-    else if (s.length >= 16 && s.length <= 64 && /^[A-Za-z0-9_.-]+$/.test(s) && /[A-Z]/.test(s) && /[0-9]/.test(s) && /[a-z]/.test(s)
-      && (prev === "interfaceKey" || prev === "imgKey" || prev === "signKey" || prev === "eventSignKey")) { push("key", s, `libapp:${prev}`); }
-    prev = s;
+  // Key-shaped values: a pool neighbour that is a key NAME labels the value
+  // (confidence labeled); a bare hex32 / mixed secret with no name is entropy.
+  // Mask constants (ffff…, 0000…) are never keys.
+  for (let i = 0; i < strings.length; i++) {
+    const cur = strings[i]!;
+    const prev = strings[i - 1] ?? "";
+    const keyShaped = (v: string): boolean => v.length >= 16 && v.length <= 64 && /^[A-Za-z0-9_.+/=-]+$/.test(v) && /[A-Z0-9]/.test(v) && /[a-z0-9]/.test(v);
+    if (/^[0-9a-f]{32}$/i.test(cur) && !isMask(cur) && keyShaped(cur)) push("key", cur, `libapp:hex32@${prev.slice(0, 16)}`, KEY_NAMES.test(prev) ? { label: prev, confidence: "labeled" } : { confidence: "entropy" });
+    else if (keyShaped(cur) && KEY_NAMES.test(prev)) push("key", cur, `libapp:${prev}`, { label: prev, confidence: "labeled" });
   }
+
+  // Endpoints paired with the nearest preceding host in pool order.
+  const endpoints: FlutterEndpoint[] = [];
+  let lastHost = "";
+  const seenEp = new Set<string>();
+  for (const cur of strings) {
+    if (/^https?:\/\/[a-z0-9.-]+/i.test(cur)) { lastHost = cur.replace(/\/$/, ""); continue; }
+    if (ENDPOINT_RE.test(cur) && !seenEp.has(cur)) { seenEp.add(cur); endpoints.push({ path: cur, ...(lastHost ? { host: lastHost } : {}) }); }
+  }
+  // Signing hints: the header name / value template / algo sit together in the pool.
+  const signing: { header?: string; template?: string; algo?: string } = {};
+  for (let i = 0; i < strings.length; i++) {
+    const cur = strings[i]!;
+    if (SIGN_TEMPLATE_RE.test(cur)) { signing.template = cur; for (let j = i - 1; j >= Math.max(0, i - 4); j--) if (SIGN_HEADER_RE.test(strings[j]!)) { signing.header = strings[j]!; break; } }
+    if (SIGN_ALGO_RE.test(cur) && !signing.algo) signing.algo = cur.toLowerCase().replace("hmac", "hmac-");  }
 
   const counts: Record<string, number> = {};
   for (const f of findings) counts[f.kind] = (counts[f.kind] ?? 0) + 1;
 
-  let disasm: FlutterResult["disasm"];
-  if (input.disassembler) {
-    // External tool contract: TOOL <dir-with-libapp+libflutter> <outdir>
-    const { writeFile, mkdir } = await import("node:fs/promises");
-    const libDir = artifactPath(input.outputRoot, "libs");
-    await ensureDir(libDir);
-    await writeFile(join(libDir, "libapp.so"), libapp);
-    if (libflutter) await writeFile(join(libDir, "libflutter.so"), libflutter);
-    disasm = await runTool(input.disassembler, [libDir, artifactPath(input.outputRoot, "dart")]);
-  }
-
-  const body = JSON.stringify({ input: input.apkOrSo, libappBytes: libapp.length, dartVersion: ver?.[1] ?? ver?.[2], findings, counts, disasm }, null, 2);
-  const artifact = await writeArtifact(input.outputRoot, "flutter.json", body);
-  return { input: input.apkOrSo, libappBytes: libapp.length, dartVersion: ver?.[1] ?? ver?.[2], findings, counts, disasm, artifacts: [artifact] };
+  const dartVersion = ver?.[1] ?? ver?.[2];
+  const artifact = await writeJson(input.outputRoot, "flutter.json", { input: input.apkOrSo, libappBytes: libapp.length, dartVersion, extraction, poolStrings: strings.length, findings, endpoints, signing, counts });
+  return { input: input.apkOrSo, libappBytes: libapp.length, dartVersion, extraction, poolStrings: strings.length, findings, endpoints, signing, counts, artifacts: [artifact] };
 };

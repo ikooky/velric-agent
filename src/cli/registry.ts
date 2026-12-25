@@ -107,7 +107,7 @@ const DOCS: Record<string, CmdDoc> = {
   "dex-disasm": { usage: "dex-disasm <file.dex|.apk> <outdir>", desc: "Dalvik bytecode disassembly (smali-level, string xrefs)" },
   "asar-unpack": { usage: "asar-unpack <app.asar> <outdir> [--list-only]", desc: "Electron asar extract + license-check localization" },
   "asar-patch": { usage: "asar-patch <app.asar> <out.asar> --patches-file F", desc: "asar text patch + repack (license-check crack)" },
-  "flutter-analyze": { usage: "flutter-analyze <app.apk|libapp.so> <outdir>", desc: "Flutter AOT static analysis (domains/routes/keys/dart version, --disassembler external)" },
+  "flutter-analyze": { usage: "flutter-analyze <app.apk|libapp.so> <outdir> [--pp-file blutter/pp.txt]", desc: "Flutter AOT static: domains/endpoints(host-paired)/keys(labeled|entropy)/signing hints/Dart version; real Object Pool via --pp-file" },
   "x86-disasm": { usage: "x86-disasm <elf> <outdir>", desc: "x86 ELF instruction-level disassembly (capstone-wasm optional)" },
   // inject
   "sqli-probe": { usage: "sqli-probe <url> <outdir> --param q", desc: "SQL injection differential (error/boolean/time blind/auth-bypass)" },

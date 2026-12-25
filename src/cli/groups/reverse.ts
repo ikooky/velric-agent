@@ -156,10 +156,10 @@ export const ReverseHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   "flutter-analyze": async (ctx) => {
     const { positional, flags, out } = ctx;
   const [src, dir] = positional;
-  if (!src || !dir) { console.error("usage: flutter-analyze <app.apk|libapp.so> <outdir> [--disassembler /path/tool]"); return 2; }
+  if (!src || !dir) { console.error("usage: flutter-analyze <app.apk|libapp.so> <outdir> [--pp-file blutter/pp.txt]"); return 2; }
   const { analyzeFlutter } = await import("../../domain/flutterAnalyze.js");
-  const r = await analyzeFlutter({ apkOrSo: src, outputRoot: dir, disassembler: typeof flags.disassembler === "string" ? flags.disassembler : undefined });
-  out({ input: r.input, libappBytes: r.libappBytes, dartVersion: r.dartVersion, counts: r.counts, domains: r.findings.filter((f) => f.kind === "domain").slice(0, 30), routes: r.findings.filter((f) => f.kind === "route").slice(0, 40), keys: r.findings.filter((f) => f.kind === "key").slice(0, 10), disasm: r.disasm, artifacts: r.artifacts });
+  const r = await analyzeFlutter({ apkOrSo: src, outputRoot: dir, ppFile: typeof flags["pp-file"] === "string" ? flags["pp-file"] : undefined });
+  out({ input: r.input, libappBytes: r.libappBytes, dartVersion: r.dartVersion, extraction: r.extraction, poolStrings: r.poolStrings, counts: r.counts, domains: r.findings.filter((f) => f.kind === "domain").slice(0, 30), endpoints: r.endpoints.slice(0, 60), keys: r.findings.filter((f) => f.kind === "key").slice(0, 40), signing: r.signing, artifacts: r.artifacts });
   // 0 = at least one domain/route/key finding; 1 = parsed but nothing recognisable.
   return r.findings.some((f) => f.kind === "domain" || f.kind === "route" || f.kind === "key") ? 0 : 1;
   },
