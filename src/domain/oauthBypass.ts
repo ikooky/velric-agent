@@ -1,11 +1,16 @@
 import { request, type FetchResult } from "../core/http.js";
-import { writeArtifact } from "../core/artifacts.js";
+import { writeJson } from "../core/artifacts.js";
+import { judge } from "../core/verdict.js";
 
 /** OAuth / OIDC authorization-request tampering: redirect_uri parsing quirks
  *  that silently land the code at an attacker host (open redirect → account
  *  takeover when the flow auto-redirects), plus PKCE downgrade and missing
  *  state. Accepted = IdP itself 30x's to the evil URI without a consent step;
- *  a 200 that merely embeds the URI is reported weaker (needs one click). */
+ *  a 200 that merely embeds the URI is reported weaker (needs one click).
+ *  The redirect_uri matrix (Location host, code/token in the URL) is this
+ *  module's own; core/verdict answers only the generic question of whether
+ *  a 200 is a real consent/error page or the IdP's login wall — a wall that
+ *  echoes the redirect_uri is not a one-click landing. */
 
 export interface OAuthInput {
   /** Authorization endpoint including static params; {REDIRECT} and {STATE} are substituted. */
@@ -73,57 +78,69 @@ const locHost = (loc: string | undefined): string => {
   try { return new URL(loc, "https://base.invalid").host; } catch { return loc.slice(0, 40); }
 };
 
-const submit = async (input: OAuthInput, redirectUri: string, extraParams: string): Promise<{ status: number; loc: string; body: string; headers: Record<string, string> }> => {
+const submit = async (input: OAuthInput, redirectUri: string, extraParams: string): Promise<FetchResult> => {
   const url = input.authzUrl
     .replaceAll("{REDIRECT}", encodeURIComponent(redirectUri))
     .replaceAll("{STATE}", "velric")
     .replaceAll("{EXTRA}", extraParams);
   const headers: Record<string, string> = { ...(input.headers ?? {}) };
   if (input.cookie) headers.cookie = input.cookie;
-  const r = await request(url, { headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
-  return { status: r.status, loc: r.headers.location ?? "", body: r.body, headers: r.headers };
+  return request(url, { headers, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
 };
 
 export const probeOAuthBypass = async (input: OAuthInput): Promise<OAuthResult> => {
   const legit = new URL(input.redirect);
   // Baseline: the honest redirect must be accepted before quirks mean anything.
   const honest = await submit(input, input.redirect, "");
-  const honestHost = locHost(honest.loc) || legit.host;
+  const honestLoc = honest.headers.location ?? "";
+  const honestHost = locHost(honestLoc) || legit.host;
   const legitOk = honest.status >= 300 && honest.status < 400 && honestHost === legit.host;
 
   const vectors: OAuthVector[] = [];
   for (const v of buildVectors(legit)) {
-    let r: { status: number; loc: string; body: string; headers: Record<string, string> };
+    let r: FetchResult;
     try { r = await submit(input, v.uri, ""); } catch (e) {
       vectors.push({ name: v.name, redirectUri: v.uri, status: 0, locationHost: "", verdict: "error", evidence: (e as Error).message.slice(0, 100) });
       continue;
     }
-    const target = locHost(r.loc);
+    const loc = r.headers.location ?? "";
+    const target = locHost(loc);
     const redirectsToEvil = target.includes(EVIL);
     const bodyMentionsEvil = r.body.includes(EVIL);
     let verdict: OAuthVerdict;
     let evidence: string;
-    if (r.status >= 300 && r.status < 400 && redirectsToEvil) { verdict = "accepted"; evidence = `302 → ${r.loc.slice(0, 120)}`; }
-    else if (r.status >= 200 && r.status < 300 && bodyMentionsEvil) { verdict = "consent-page"; evidence = "URI echoed in consent/error page — one click to land"; }
+    if (r.status >= 300 && r.status < 400 && redirectsToEvil) { verdict = "accepted"; evidence = `302 → ${loc.slice(0, 120)}`; }
+    else if (r.status >= 200 && r.status < 300) {
+      // The one generic question: is this 200 a real consent/error page, or the
+      // IdP's login wall (which echoes the redirect_uri for information only)?
+      const j = judge({}, r);
+      if (j.kind === "miss" && (j.reason === "login-page" || j.reason === "shell-page" || j.reason === "deniedish-200")) { verdict = "rejected"; evidence = `status ${r.status}, URI echoed on the login wall — not a consent page (${j.reason})`; }
+      else if (bodyMentionsEvil) { verdict = "consent-page"; evidence = "URI echoed in consent/error page — one click to land"; }
+      else { verdict = "rejected"; evidence = `status ${r.status}, URI not echoed`; }
+    }
     else if (r.status === 0 || r.status >= 500) { verdict = "error"; evidence = `status ${r.status}`; }
-    else if (r.status >= 300 && r.status < 400) { verdict = "rejected"; evidence = `→ ${r.loc.slice(0, 100) || "no location"}`; }
-    else { verdict = "rejected"; evidence = `status ${r.status}, URI not echoed`; }
+    else if (r.status >= 300 && r.status < 400) { verdict = "rejected"; evidence = `→ ${loc.slice(0, 100) || "no location"}`; }
+    else {
+      // 4xx: name a WAF block when it is one — an edge block is not a verdict on the redirect_uri.
+      const waf = judge({}, r);
+      verdict = "rejected";
+      evidence = waf.kind === "miss" && waf.reason === "waf-blocked" ? `status ${r.status}, ${waf.waf ?? "waf"} block page in front of the IdP` : `status ${r.status}, URI not echoed`;
+    }
     vectors.push({ name: v.name, redirectUri: v.uri, status: r.status, locationHost: target || "-", verdict, evidence });
   }
 
   const aux: OAuthAux[] = [];
   if (input.pkce !== false) {
     const plain = await submit(input, input.redirect, "&code_challenge=velricchallenge12345678901234567890123&code_challenge_method=plain");
-    aux.push({ name: "pkce-plain", status: plain.status, locationHost: locHost(plain.loc), note: plain.status < 400 ? "plain method accepted (S256 downgrade surface)" : "plain rejected" });
+    aux.push({ name: "pkce-plain", status: plain.status, locationHost: locHost(plain.headers.location), note: plain.status < 400 ? "plain method accepted (S256 downgrade surface)" : "plain rejected" });
     const missing = await submit(input, input.redirect, "&code_challenge_method=S256");
-    aux.push({ name: "pkce-no-challenge", status: missing.status, locationHost: locHost(missing.loc), note: missing.status < 400 ? "method without challenge tolerated" : "challenge required" });
+    aux.push({ name: "pkce-no-challenge", status: missing.status, locationHost: locHost(missing.headers.location), note: missing.status < 400 ? "method without challenge tolerated" : "challenge required" });
     const noState = await submit(input, input.redirect, "");
-    aux.push({ name: "empty-state", status: noState.status, locationHost: locHost(noState.loc), note: noState.status < 400 ? "empty state accepted → login-CSRF surface" : "state required" });
+    aux.push({ name: "empty-state", status: noState.status, locationHost: locHost(noState.headers.location), note: noState.status < 400 ? "empty state accepted → login-CSRF surface" : "state required" });
   }
 
   const autoAccepted = vectors.filter((v) => v.verdict === "accepted");
   const takeoverRisk = legitOk && autoAccepted.length > 0;
-  const body = JSON.stringify({ authzUrl: input.authzUrl, honest: { redirect: input.redirect, host: honestHost, accepted: legitOk }, vectors, aux, takeoverRisk }, null, 2);
-  const artifact = await writeArtifact(input.outputRoot, "oauth_bypass.json", body);
+  const artifact = await writeJson(input.outputRoot, "oauth_bypass.json", { authzUrl: input.authzUrl, honest: { redirect: input.redirect, host: honestHost, accepted: legitOk }, vectors, aux, takeoverRisk });
   return { honest: { redirect: input.redirect, host: honestHost }, vectors, aux, takeoverRisk, artifacts: [artifact] };
 };
