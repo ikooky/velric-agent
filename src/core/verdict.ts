@@ -118,7 +118,9 @@ export const judge = (b: Baseline, r: Response, o: JudgeOptions = {}): Verdict =
     if (!(r.bytes > b.soft.bytes * sizeF && !markers.test(head))) return { kind: "miss", reason: "soft-404", evidence: `matches soft-404 shape (${r.bytes}B vs ${b.soft.bytes}B)` };
   }
   if (markers.test(head) && !DENIEDISH.test(head)) return { kind: "miss", reason: "login-page", evidence: `200 with login-page content` };
-  if (DENIEDISH.test(head) && b.denied && r.bytes < Math.max(b.denied.bytes, 200) * 1.5) return { kind: "miss", reason: "deniedish-200", evidence: `200 with denial text (${r.bytes}B)` };
+  // A 2xx whose body is a denial message is a gateway's "200 + JSON error" shape — content, not status, decides.
+  // Only short bodies qualify: a long page that merely mentions "forbidden" somewhere is not a denial.
+  if (DENIEDISH.test(head) && r.bytes < 4096) return { kind: "miss", reason: "deniedish-200", evidence: `200 with denial text (${r.bytes}B)` };
   if (shellSuspect(r)) return { kind: "miss", reason: "shell-page", evidence: `200 shell page (${r.bytes}B)` };
 
   const norm = normalizeBody(r.body);

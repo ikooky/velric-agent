@@ -1,5 +1,6 @@
-import { writeJson } from "../core/artifacts.js";
+import { writeJson, readJsonIf } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
+import { judge } from "../core/verdict.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -54,15 +55,6 @@ export interface RoleMatrixResult {
   readonly artifacts: { path: string; bytes: number }[];
 }
 
-const accessOf = (status: number): MatrixCell["access"] => {
-  if (status >= 200 && status < 300) return "allowed";
-  if (status === 401 || status === 403) return "denied";
-  return "ambiguous"; // 3xx/404/5xx — needs eyes; NOT treated as allowed
-};
-
-const readJsonIf = async <T,>(p: string): Promise<T | undefined> => {
-  try { return JSON.parse(await readFile(p, "utf8")) as T; } catch { return undefined; }
-};
 
 import { flatCodes, type PermTreeNode } from "./permTree.js";
 
@@ -105,40 +97,14 @@ export const probeRoleMatrix = async (input: RoleMatrixInput): Promise<RoleMatri
     const url = ep.startsWith("http") ? ep : base ? `${base}${ep.startsWith("/") ? "" : "/"}${ep}` : null;
     if (!url) continue;
     for (const role of roleNames) {
+      // Accept the bare credential ("Bearer x", "x=y;…") or the full header line ("Authorization: Bearer ***").
       const header = input.roles[role]!;
-      // Accept both the bare credential ("Bearer x", "x=y;…") and the full
-      // header form ("Authorization: Bearer x", "Cookie: a=b").
-      const isAuthHeader = /^authorization\s*:/i.test(header);
-      const isCookieHeader = /^cookie\s*:/i.test(header);
-      const isBearerValue = /^bearer\s+\S/i.test(header);
-      const headers: Record<string, string> = isAuthHeader || isBearerValue
-        ? { authorization: header.replace(/^authorization\s*:\s*/i, "") }
-        : { cookie: isCookieHeader ? header.replace(/^cookie\s*:\s*/i, "") : header };
-      const r = await request(url, { ...opts, method: "GET", headers });
-      // Redirect-followed responses landing on a DIFFERENT path (typically
-      // the login page) are auth redirects, not access: a 302→/login chain
-      // ending in 200 must never score as "allowed" for that role.
-      let landed = "";
-      try { landed = new URL(r.finalUrl ?? url).pathname.replace(/\/$/, ""); } catch { landed = ""; }
-      const probed = new URL(url).pathname.replace(/\/$/, "");
-      // landed=="" means the root "/" — still a different page than the
-      // protected one when the probe was NOT for "/" itself.
-      // fetchUrl defaults to redirect:"manual" — the 302→/login hop must be
-      // read from the Location header of the single hop, not from finalUrl
-      // (which only differs when the caller passes redirect:"follow").
-      const locationHeader = r.headers?.["location"] ?? "";
-      const manualHopAway = r.status >= 300 && r.status < 400 && locationHeader !== "" &&
-        (() => { try { return new URL(locationHeader, url).pathname.replace(/\/$/, "") !== probed; } catch { return true; } })();
-      const redirectedAway = (r.finalUrl != null && landed !== probed) || manualHopAway;
-      // 2xx is not "allowed" on its own: many gateways answer 200 with a
-      // JSON access-denied body. Downgrade to ambiguous when the body smells
-      // like a denial (differential discipline: content, not bare status).
-      const deniedish = r.status >= 200 && r.status < 300 && /access[- ]?denied|forbidden|unauthori[sz]ed|permission denied/i.test(r.body.slice(0, 2048));
-      // Empty-shell rejection: phpIPAM-style apps render a 200 shell page
-      // (menus only, zero data rows) to unauthorized roles. An HTML listing
-      // page with ~no table cells is a soft denial, not access.
-      const shellDenied = r.status === 200 && r.contentType.includes("html") && (r.body.match(/<td/g) ?? []).length <= 2 && r.body.length > 3000;
-      const access = redirectedAway ? "denied" : (deniedish || shellDenied) ? "ambiguous" : accessOf(r.status);
+      const roleHeader = /^(authorization|cookie)\s*:/i.test(header) || /^bearer\s+\S/i.test(header) ? header : `Cookie: ${header.replace(/^cookie\s*:\s*/i, "")}`;
+      const r = await request(url, { ...opts, method: "GET", identity: { kind: "header", value: roleHeader } });
+      // One judgment for every command: login redirects, denied-ish 200s, listing
+      // shells and WAF pages are decided in core/verdict, not here.
+      const v = judge({}, { ...r, url }, { requestedPath: new URL(url).pathname });
+      const access: MatrixCell["access"] = v.kind === "hit" ? "allowed" : v.reason === "denied" || v.reason === "login-redirect" ? "denied" : "ambiguous";
       matrix.push({ role, endpoint: url, status: r.status, access });
     }
   }
@@ -170,8 +136,11 @@ export const probeRoleMatrix = async (input: RoleMatrixInput): Promise<RoleMatri
     for (const p of pats) {
       const [verb, pat] = p.split(":");
       if (!verb || !pat) continue;
-      const re = new RegExp("^" + pat.replace(/[.+?^${}()|[\]\\]/g, (c) => (c === "*" ? ".*" : `\\${c}`)) + "$");
-      if (re.test(endpoint)) out = verb === "allow";
+      // Glob → regex: "*" (not inside the escape class) was never expanded before — patterns like "/admin/*" silently matched nothing.
+      const re = new RegExp("^" + pat.replace(/[.+?^${}()|[\]\\]/g, (c) => `\\${c}`).replace(/\*/g, ".*") + "$");
+      // Patterns are written against the PATH ("/admin/*"), never the full URL.
+      let path = endpoint; try { path = new URL(endpoint).pathname; } catch { /* keep */ }
+      if (re.test(path)) out = verb === "allow";
     }
     return out;
   };

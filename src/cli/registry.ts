@@ -142,7 +142,7 @@ const DOCS: Record<string, CmdDoc> = {
   "idor-prescreen": { usage: "idor-prescreen <params_merged.json> <outdir>", desc: "IDOR candidate prescreen" },
   "idor-deep": { usage: "idor-deep <outdir> --endpoints[-file] JSON", desc: "three-reference IDOR oracle probing (--write for write-IDOR)" },
   "authz-replay": { usage: "authz-replay <recordRoot> <outdir> --roles[-file] JSON", desc: "authz differential replay (live-baseline verdicts)" },
-  "role-matrix": { usage: "role-matrix <reconRoot> <outdir> --roles[-file] JSON", desc: "cross-role access matrix" },
+  "role-matrix": { usage: "role-matrix <reconRoot> <outdir> --roles[-file] JSON [--role-levels[-file] J] [--expectations[-file] J]", desc: "cross-role access matrix (judged by core/verdict; expectation reconciliation)" },
   "role-escalate": { usage: "role-escalate <url> <outdir> --body-template {}", desc: "privilege escalation params (role field injection differential)" },
   "mass-assign": { usage: "mass-assign <recordRoot> <outdir>", desc: "mass-assignment sink probe (--fields a,b)" },
   "api-version": { usage: "api-version <versioned-api-url> <outdir>", desc: "API version authz drift (v0..v4 downgrade leaks)" },

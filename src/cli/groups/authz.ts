@@ -79,7 +79,7 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const [reconRoot, dir] = positional;
   const roles = await jobj<Record<string, string>>(flags, "roles");
   if (!reconRoot || !dir || !roles) {
-    console.error("usage: role-matrix <reconRoot> <outdir> --roles[-file] '{\"admin\":\"cookie=..\"}' [--max-endpoints N]");
+    console.error("usage: role-matrix <reconRoot> <outdir> --roles[-file] '{\"admin\":\"cookie=..\"}' [--max-endpoints N] [--role-levels[-file] JSON] [--expectations[-file] JSON]");
     return 2;
   }
   const { probeRoleMatrix } = await import("../../domain/roleMatrix.js");
@@ -88,6 +88,8 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     maxEndpoints: num(flags["max-endpoints"]),
+    roleLevels: await jobj<Record<string, number>>(flags, "role-levels"),
+    expectations: await jobj<Record<string, readonly string[]>>(flags, "expectations"),
   }));
   return 0;
   },

@@ -1,4 +1,5 @@
 import { writeJson } from "../core/artifacts.js";
+import { judge } from "../core/verdict.js";
 import { request, type FetchResult } from "../core/http.js";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -79,8 +80,10 @@ export const probeAuth = async (input: AuthProbeInput): Promise<AuthProbeResult>
       // GET only: safe read probes for surface classification.
       const anon = await request(full, { ...opts, method: "GET" });
       if (anon.status === 0) continue;
-      const anonOk = anon.status >= 200 && anon.status < 300;
-      const anonAuthish = anon.status === 401 || anon.status === 403;
+      // Anonymous "access" is a verdict, not a status: 200 pages that are login walls / denials / shells do not count.
+      const anonVerdict = judge({}, anon, { requestedPath: new URL(full).pathname });
+      const anonOk = anonVerdict.kind === "hit";
+      const anonAuthish = anon.status === 401 || anon.status === 403 || (anonVerdict.kind === "miss" && anonVerdict.reason === "login-redirect");
       const anonRedirect = anon.status >= 300 && anon.status < 400;
 
       if (!input.cookie) {
@@ -94,7 +97,7 @@ export const probeAuth = async (input: AuthProbeInput): Promise<AuthProbeResult>
         continue;
       }
       const auth = await request(full, { ...opts, method: "GET", identity: { kind: "cookie", value: input.cookie } as const });
-      const authOk = auth.status >= 200 && auth.status < 300;
+      const authOk = judge({}, auth, { requestedPath: new URL(full).pathname }).kind === "hit";
       if (anonOk) anonymous.push({ url: full, status: anon.status });
       else if (!anonOk && authOk) authRequired.push({ url: full, anonStatus: anon.status, authStatus: auth.status });
       else if (anonAuthish && !authOk) authRequired.push({ url: full, anonStatus: anon.status, authStatus: auth.status });
