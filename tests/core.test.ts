@@ -141,9 +141,9 @@ describe("core/rateLimit", () => {
 });
 
 describe("docs in sync", () => {
-  it("README command section matches the registry (exit 1 when drifted)", async () => {
+  it("references/categories match the registry (exit 1 when drifted)", async () => {
     const { execFileSync } = await import("node:child_process");
-    const run = (): number => { try { execFileSync(process.execPath, ["scripts/gen-readme-commands.ts", "--check"], { stdio: "pipe" }); return 0; } catch (e) { return (e as { status: number }).status; } };
+    const run = (): number => { try { execFileSync(process.execPath, ["scripts/gen-command-docs.ts", "--check", "--docs-only"], { stdio: "pipe" }); return 0; } catch (e) { return (e as { status: number }).status; } };
     expect(run()).toBe(0);
   });
 });
