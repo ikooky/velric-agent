@@ -1,11 +1,14 @@
-import { request, type FetchResult } from "../core/http.js";
-import { writeArtifact } from "../core/artifacts.js";
+import { softBaseline } from "../core/baseline.js";
+import { writeJson } from "../core/artifacts.js";
+import { request } from "../core/http.js";
+import { judge } from "../core/verdict.js";
 
 /** Signed-URL enforcement: does the storage backend really verify the
  *  signature, or only the presence of a token? Strips signature, strips
  *  expiry, rewrites expiry, case-mangles the key, walks `..` across keys and
- *  re-orders the query. A 200 with real content (not an XML error) on a
- *  stripped variant is an open bucket through a signed door. */
+ *  re-orders the query. A 200 with real content (not an XML error, not a
+ *  login page / SPA shell / soft-404 fallback) on a stripped variant is an
+ *  open bucket through a signed door. */
 
 export interface SignedUrlInput {
   readonly url: string;
@@ -34,6 +37,7 @@ export interface SignedUrlResult {
 
 const SIG_KEYS = ["X-Amz-Signature", "X-Amz-Credential", "X-Amz-Date", "sig", "Signature", "se", "sp", "sv", "sr"];
 const EXPIRY_KEYS = ["X-Amz-Expires", "Expires", "se"];
+/** Storage-backend refusal bodies (module-specific: these are the XML/JSON error codes S3/Azure/GCS answer with). */
 const ERROR_BODY = /(SignatureDoesNotMatch|AuthenticationFailed|ExpiredToken|AccessDenied|AuthorizationFailure|Request has expired|signature mismatch)/i;
 
 const rebuild = (u: URL, mutate: (q: URLSearchParams) => void): string => {
@@ -47,10 +51,12 @@ export const probeSignedUrl = async (input: SignedUrlInput): Promise<SignedUrlRe
   const signed = [...u.searchParams.keys()].some((k) => SIG_KEYS.includes(k) || EXPIRY_KEYS.includes(k));
   const cases: SignedCase[] = [];
   const get = (url: string) => request(url, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
-  const realContent = (status: number, body: string): boolean => status >= 200 && status < 300 && !ERROR_BODY.test(body);
+  const requestedPath = u.pathname;
 
   const base = await get(u.href);
   cases.push({ name: "baseline", status: base.status, bytes: base.bytes, verdict: "intact", evidence: `original ${base.status}, ${base.bytes}B` });
+  // Soft-404 shape of this origin: a 200 that is really the frontend's "not found" page is not an open object.
+  const soft = await softBaseline(u.href, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000 });
 
   const variants: { name: string; url: string; kind: "sig" | "exp" | "other" }[] = [
     { name: "signature-stripped", url: rebuild(u, (q) => { for (const k of SIG_KEYS) q.delete(k); }), kind: "sig" },
@@ -65,19 +71,20 @@ export const probeSignedUrl = async (input: SignedUrlInput): Promise<SignedUrlRe
 
   for (const v of variants) {
     const r = await get(v.url);
-    const ok = realContent(r.status, r.body);
-    let verdict: SignedVerdict = "blocked";
-    let evidence = `${r.status}, ${r.bytes}B${ERROR_BODY.test(r.body) ? ` (${ERROR_BODY.exec(r.body)?.[0]})` : ""}`;
-    if (ok) {
-      verdict = v.kind === "sig" ? "signature-ignored" : v.kind === "exp" ? "expiry-ignored" : "unchecked";
-      if (v.kind === "other") verdict = "intact";
-      evidence = `${r.status}, ${r.bytes}B served without valid ${v.kind === "sig" ? "signature" : v.kind === "exp" ? "expiry" : "identifier"}`;
+    // Module-specific first: a storage-backend error body is a refusal even on 200 (some gateways wrap the XML in a 200).
+    const errorMatch = ERROR_BODY.exec(r.body);
+    if (errorMatch) { cases.push({ name: v.name, status: r.status, bytes: r.bytes, verdict: "blocked", evidence: `${r.status}, ${r.bytes}B (${errorMatch[0]})` }); continue; }
+    // Then core/verdict: login pages, SPA shells, soft-404 fallbacks, redirects and denials are not "served".
+    const j = judge({ soft }, { ...r, url: v.url }, { requestedPath });
+    if (j.kind === "hit") {
+      const verdict: SignedVerdict = v.kind === "sig" ? "signature-ignored" : v.kind === "exp" ? "expiry-ignored" : "intact";
+      cases.push({ name: v.name, status: r.status, bytes: r.bytes, verdict, evidence: `${r.status}, ${r.bytes}B served without valid ${v.kind === "sig" ? "signature" : v.kind === "exp" ? "expiry" : "identifier"}${j.confidence === "confirmed" ? "" : ` (${j.evidence})`}` });
+    } else {
+      cases.push({ name: v.name, status: r.status, bytes: r.bytes, verdict: "blocked", evidence: j.evidence });
     }
-    cases.push({ name: v.name, status: r.status, bytes: r.bytes, verdict, evidence });
   }
 
   const exploitable = cases.some((c) => c.verdict === "signature-ignored" || c.verdict === "expiry-ignored");
-  const body = JSON.stringify({ url: input.url, signed, cases, exploitable }, null, 2);
-  const artifact = await writeArtifact(input.outputRoot, "signed_url.json", body);
+  const artifact = await writeJson(input.outputRoot, "signed_url.json", { url: input.url, signed, cases, exploitable });
   return { signed, cases, exploitable, artifacts: [artifact] };
 };
