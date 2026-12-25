@@ -317,8 +317,9 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const [b, dir] = positional;
   if (!b || !dir) { console.error("usage: smuggle-probe <baseUrl> <outdir>"); return 2; }
   const { probeSmuggle } = await import("../../domain/smuggle.js");
-  out(await probeSmuggle({ baseUrl: b, outputRoot: dir, proxy: await resolveProxy(flags) }));
-  return 0;
+  const r = await probeSmuggle({ baseUrl: b, outputRoot: dir, proxy: await resolveProxy(flags) });
+  out(r);
+  return r.differentials.length ? 0 : 1;
   },
   "oidc-probe": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
