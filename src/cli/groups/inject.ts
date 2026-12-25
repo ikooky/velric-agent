@@ -32,7 +32,7 @@ export const InjectHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const { probeSsti } = await import("../../domain/sstiProbe.js");
   const r = await probeSsti({ url, param: String(flags.param ?? "q"), in: typeof flags.in === "string" ? (flags.in === "body" ? "body" : "query") : "query", method: typeof flags.method === "string" ? flags.method : undefined, bodyTemplate: typeof flags["body-template"] === "string" ? flags["body-template"] : undefined, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, bearer: typeof flags.bearer === "string" ? flags.bearer : undefined, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ probed: r.probed, confirmed: r.confirmed.length, detail: r.confirmed, artifacts: r.artifacts });
-  return 0;
+  return r.confirmed.length ? 0 : 1;
   } }),
   "proto-pollute": command({ usage: "proto-pollute <url> <outdir>", desc: "prototype pollution vectors (__proto__/constructor, JSON body)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
@@ -58,7 +58,7 @@ export const InjectHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const strList2 = (v: string | boolean | undefined): string[] | undefined => typeof v === "string" && v.length > 0 ? v.split(",").map(x => x.trim()).filter(Boolean) : undefined;
   const r = await probeRedirectTraversal({ baseUrl: url, params: strList2(flags.params), pathTraversal: flags["trav-path"] === true, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ redirectProbed: r.redirectProbed, externalRedirects: r.redirectFindings.length, traversalProbed: r.traversalProbed, traversalHits: r.traversalFindings.length, redirectFindings: r.redirectFindings.slice(0, 10), artifacts: r.artifacts });
-  return 0;
+  return r.redirectFindings.length || r.traversalFindings.length ? 0 : 1;
   } }),
 
   "deser-surface": command({ usage: "deser-surface <url> <outdir> [--params a,b] [--cookie-name C]", desc: "deserialization surface (Java/PHP/pickle/YAML, ViewState MAC)", run: async (ctx) => {    const { positional, flags, out, num, jarr, resolveProxy } = ctx;
