@@ -118,7 +118,7 @@ export type CommandHandler = CommandBody & { spec: CommandSpec };
 
 /** Count the required positionals in a usage string: `<a> <b> [c]` → 2. */
 export const requiredPositionals = (usage: string): number => {
-  const head = usage.replace(/\[.*$/, "");
+  const head = usage.replace(/\s\[.*$/, "");
   return (head.match(/<[^>]+>/g) ?? []).length;
 };
 

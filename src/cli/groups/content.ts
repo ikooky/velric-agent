@@ -1,16 +1,12 @@
-import type { Ctx } from "../shared.js";
+import { command, type Ctx } from "../shared.js";
 import { harvestStatic } from "../../application/harvest.js";
 import { spiderMpa } from "../../application/spider.js";
 
 /** 内容 — 抓取与语料 */
 export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
-  "harvest": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [base, dir] = positional;
-  if (!base || !dir) {
-    console.error("usage: harvest <url> <outdir>");
-    return 2;
-  }
+  "harvest": command({ usage: "harvest <url> <outdir>", desc: "static SPA bundle harvest", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [base, dir] = positional as [string, string, ...string[]];
+  
   out(
     await harvestStatic({
       baseUrl: base,
@@ -21,14 +17,10 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     }),
   );
   return 0;
-  },
-  "spider": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [base, dir] = positional;
-  if (!base || !dir) {
-    console.error("usage: spider <url> <outdir>");
-    return 2;
-  }
+  } }),
+  "spider": command({ usage: "spider <url> <outdir>", desc: "MPA crawl (--cookie/--max/--depth/--exclude)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [base, dir] = positional as [string, string, ...string[]];
+  
   out(
     await spiderMpa({
       baseUrl: base,
@@ -41,14 +33,10 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     }),
   );
   return 0;
-  },
-  "extract-routes": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [jsDir, dir] = positional;
-  if (!jsDir || !dir) {
-    console.error("usage: extract-routes <jsdir> <outdir>");
-    return 2;
-  }
+  } }),
+  "extract-routes": command({ usage: "extract-routes <jsdir> <outdir>", desc: "routes from JS corpus", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [jsDir, dir] = positional as [string, string, ...string[]];
+  
   const { readJsCorpus } = await import("../../application/harvest.js");
   const { writeArtifact } = await import("../../core/artifacts.js");
   const { classifyPaths, extractPathLiterals, extractRoutes } = await import(
@@ -73,25 +61,17 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   await writeArtifact(dir, "routes.txt", [...routes].sort().join("\n"));
   out({ files: corpus.length, api: api.size, other: other.size, routes: routes.size });
   return 0;
-  },
-  "sourcemaps": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [dir, outDir] = positional;
-  if (!dir || !outDir) {
-    console.error("usage: sourcemaps <jsDir> <outdir> [--base URL]");
-    return 2;
-  }
+  } }),
+  "sourcemaps": command({ usage: "sourcemaps <jsDir> <outdir>", desc: "source-map leak detection (--base URL)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [dir, outDir] = positional as [string, string, ...string[]];
+  
   const { detectSourceMaps } = await import("../../domain/sourcemap.js");
   out(await detectSourceMaps({ outputRoot: outDir, jsDir: dir, baseUrl: typeof flags.base === "string" ? flags.base : undefined, proxy: await resolveProxy(flags) }));
   return 0;
-  },
-  "deobfuscate": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [jsDir, dir] = positional;
-  if (!jsDir || !dir) {
-    console.error("usage: deobfuscate <jsDir> <outdir> [--action deobf|analyze] [--max-files N] [--max-file-bytes N]");
-    return 2;
-  }
+  } }),
+  "deobfuscate": command({ usage: "deobfuscate <jsDir> <outdir>", desc: "JS corpus deobfuscation (--action analyze)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [jsDir, dir] = positional as [string, string, ...string[]];
+  
   const action = flags.action;
   if (action === "analyze") {
     const { analyzeCorpus } = await import("../../domain/jsAnalyze.js");
@@ -101,52 +81,41 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     out(await deobfuscateCorpus({ jsDir, outputRoot: dir, maxFiles: num(flags["max-files"]), maxFileBytes: num(flags["max-file-bytes"]) }));
   }
   return 0;
-  },
-  "git-restore": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [base, dir] = positional;
-  if (!base || !dir) {
-    console.error("usage: git-restore <baseUrl> <outdir>");
-    return 2;
-  }
+  } }),
+  "git-restore": command({ usage: "git-restore <baseUrl> <outdir>", desc: "rebuild source from leaked .git", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [base, dir] = positional as [string, string, ...string[]];
+  
   const { restoreGit } = await import("../../domain/gitRestore.js");
   out(await restoreGit({ baseUrl: base, outputRoot: dir, proxy: await resolveProxy(flags) }));
   return 0;
-  },
-  "backup-unpack": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [urlFile, dir] = positional;
-  if (!urlFile || !dir) { console.error("usage: backup-unpack <urls.txt> <outdir>"); return 2; }
+  } }),
+  "backup-unpack": command({ usage: "backup-unpack <urls.txt> <outdir>", desc: "dump unpack + secret scan", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [urlFile, dir] = positional as [string, string, ...string[]];
+  
   const { readFile: rf } = await import("node:fs/promises");
   const urls = (await rf(urlFile, "utf8")).split("\n").map((l) => l.trim()).filter(Boolean);
   const { unpackBackups } = await import("../../domain/backupUnpack.js");
   out(await unpackBackups({ urls, outputRoot: dir, proxy: await resolveProxy(flags) }));
   return 0;
-  },
-  "sqlite-read": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [f, dir] = positional;
-  if (!f || !dir) { console.error("usage: sqlite-read <file.db> <outdir>"); return 2; }
+  } }),
+  "sqlite-read": command({ usage: "sqlite-read <file.db> <outdir>", desc: "SQLite leak reader", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [f, dir] = positional as [string, string, ...string[]];
+  
   const { readSqlite } = await import("../../domain/sqliteRead.js");
   out(await readSqlite({ file: f, outputRoot: dir }));
   return 0;
-  },
-  "archive-recover": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [u, dir] = positional;
-  if (!u || !dir) { console.error("usage: archive-recover <url> <outdir>"); return 2; }
+  } }),
+  "archive-recover": command({ usage: "archive-recover <url> <outdir>", desc: "blocked-page archive recovery", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [u, dir] = positional as [string, string, ...string[]];
+  
   const { recoverUrl } = await import("../../domain/archive.js");
   out(await recoverUrl({ url: u, outputRoot: dir, proxy: await resolveProxy(flags) }));
   return 0;
-  },
-  "url-refine": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  } }),
+  "url-refine": command({ usage: "url-refine <outdir> --urls a,b", desc: "URL dedupe/classify (--action classify, --fuzzy)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const dir = positional[0];
   const urls = jarr(flags, "urls") ?? (typeof flags["urls-file"] === "string" ? (await (await import("node:fs/promises")).readFile(flags["urls-file"], "utf8")).split("\n").map((l) => l.trim()).filter(Boolean) : undefined);
-  if (!dir || !urls || urls.length === 0) {
-    console.error("usage: url-refine <outdir> --urls a,b (or --urls-file FILE) [--action dedupe|classify] [--keep-static] [--fuzzy] [--params has|none]");
-    return 2;
-  }
+  if (!dir || !urls || urls.length === 0) { console.error("usage: velric-agent url-refine <outdir> --urls a,b"); return 2; }
   const { dedupeUrls, classifyUrls } = await import("../../domain/urlRefine.js");
   const { writeFile: wf, mkdir: mk } = await import("node:fs/promises");
   await mk(dir, { recursive: true });
@@ -165,15 +134,11 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     out({ ...r, artifacts: [{ path, bytes: Buffer.byteLength(bodyStr) }] });
   }
   return 0;
-  },
-  "screenshot": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  } }),
+  "screenshot": command({ usage: "screenshot <outdir> --urls a,b", desc: "headless screenshot capture (--cluster)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const dir = positional[0];
   const urls = jarr(flags, "urls");
-  if (!dir || !urls) {
-    console.error("usage: screenshot <outdir> --urls a,b [--chromium PATH] [--concurrency N] [--cluster] [--timeout MS]");
-    return 2;
-  }
+  if (!dir || !urls) { console.error("usage: velric-agent screenshot <outdir> --urls a,b"); return 2; }
   const { captureScreenshots } = await import("../../domain/screenshot.js");
   out(await captureScreenshots({
     urls, outputRoot: dir,
@@ -184,11 +149,10 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     proxy: await resolveProxy(flags),
   }));
   return 0;
-  },
-  "traffic-recorder": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [dir] = positional;
-  if (!dir) { console.error("usage: traffic-recorder <outdir> [--port N] [--upstream P] [--max N] [--daemon] [--seconds S]"); return 2; }
+  } }),
+  "traffic-recorder": command({ usage: "traffic-recorder <outdir>", desc: "traffic recording proxy", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [dir] = positional as [string, ...string[]];
+  
   const { TrafficRecorder } = await import("../../domain/trafficRecorder.js");
   const rec = new TrafficRecorder({ outputRoot: dir, port: num(flags.port), upstreamProxy: typeof flags.upstream === "string" ? flags.upstream : undefined, maxExchanges: num(flags.max), mitm: flags.mitm === true });
   const port = await rec.start(num(flags.port) || 0);
@@ -209,21 +173,19 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     await stopped;
   }
   return 0;
-  },
-  "traffic-query": async (ctx) => {
-    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
-  const [dir, action] = positional;
-  if (!dir || !action) { console.error("usage: traffic-query <outdir> search [--host H --status N --method M --text T --page N]|get <id>"); return 2; }
+  } }),
+  "traffic-query": command({ usage: "traffic-query <dir> <action>", desc: "traffic search/get", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+  const [dir, action] = positional as [string, string, ...string[]];
+  
   const mod = await import("../../domain/trafficRecorder.js");
   if (action === "get") { out(await mod.getTraffic({ outputRoot: dir, id: positional[2] ?? "" })); return 0; }
   out(await mod.searchTraffic({ outputRoot: dir, host: typeof flags.host === "string" ? flags.host : undefined, status: num(flags.status), method: typeof flags.method === "string" ? flags.method : undefined, text: typeof flags.text === "string" ? flags.text : undefined, page: num(flags.page), pageSize: num(flags.pageSize) }));
   return 0;
-  },
+  } }),
 
-  "envelope-break": async (ctx) => {
-    const { positional, flags, out, jarr, jarrObj } = ctx;
-  const [responseArg, dir] = positional;
-  if (!responseArg || !dir) { console.error("usage: envelope-break <envelope.json|inline> <outdir> --keys k1,k2 | --keys-file F | --keys-from-bundle <jsFileOrDir> [--scheme all|name,…]"); return 2; }
+  "envelope-break": command({ usage: "envelope-break <envelope.json|inline> <outdir> --keys k1,k2 | --keys-file F | --keys-from-bundle D [--scheme all|name,…]", desc: "encrypted response envelope breaker (bundle-key candidates) (6 built-in derivation schemes)", run: async (ctx) => {    const { positional, flags, out, jarr, jarrObj } = ctx;
+  const [responseArg, dir] = positional as [string, string, ...string[]];
+  
   const inline = (await jarrObj<string>(flags, "keys")) ?? [];
   let keys = inline;
   // Candidate keys straight out of a harvested bundle (file or directory of .js).
@@ -242,5 +204,5 @@ export const ContentHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const r = await crackEnvelope({ response: responseArg, outputRoot: dir, keys, schemes: jarr(flags, "scheme")?.[0] === "all" || !jarr(flags, "scheme") ? undefined : jarr(flags, "scheme") });
   out({ cracked: r.cracked, keyUsed: r.keyUsed, scheme: r.scheme, plaintextPrefix: r.plaintextPrefix, parsed: r.parsed, tried: r.tried, artifacts: r.artifacts });
   return r.cracked ? 0 : 1;
-  },
+  } }),
 };
