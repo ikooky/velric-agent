@@ -81,7 +81,7 @@ describe("idor-deep", () => {
     expect(doc.candidates.every((c) => c.verdict === "skip")).toBe(true);
     expect(doc.candidates.every((c) => c.contentDiff === false)).toBe(true);
     expect(doc.candidates.every((c) => c.oracle === undefined)).toBe(true);
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1); // every variant skipped → ran, nothing found
   });
 
   it("200 with a denial-shaped JSON body is 'denied', never a suspect (judge: deniedish-200)", async () => {

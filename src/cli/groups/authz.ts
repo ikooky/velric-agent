@@ -13,15 +13,17 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const [mergedFile, dir] = positional as [string, string, ...string[]];
   
   const { prescreenIdor } = await import("../../domain/authProbe.js");
-  out(await prescreenIdor({ mergedFile, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags) }));
-  return 0;
+  const r = await prescreenIdor({ mergedFile, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags) });
+  out(r);
+  // prescreen hit = a variant returned a different response than the original; same-response / 404-on-variant are misses.
+  return r.candidates.some((c) => c.verdict === "different-response") ? 0 : 1;
   } }),
   "idor-deep": command({ usage: "idor-deep <outdir> --endpoints[-file] JSON", desc: "three-reference IDOR oracle probing (--write for write-IDOR)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const dir = positional[0];
   const endpoints = await jarrObj<{ method: string; path: string; fields: { name: string; in: string }[] }>(flags, "endpoints");
   if (!dir || !endpoints) { console.error("usage: velric-agent idor-deep <outdir> --endpoints[-file] JSON"); return 2; }
   const { probeIdorDeep } = await import("../../domain/idorDeep.js");
-  out(await probeIdorDeep({
+  const r = await probeIdorDeep({
     endpoints, outputRoot: dir,
     baseUrl: typeof flags.base === "string" ? flags.base : undefined,
     cookie: typeof flags.cookie === "string" ? flags.cookie : undefined,
@@ -33,8 +35,10 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     timeoutMs: num(flags.timeout),
     maxTargets: num(flags["max-targets"]),
     objectIds: jarr(flags, "ids"),
-  }));
-  return 0;
+  });
+  out(r);
+  // hit = any candidate judged idor-* (suspect / confirmed / confirmed-identity / confirmed-write).
+  return r.candidates.some((c) => c.verdict.startsWith("idor-")) ? 0 : 1;
   } }),
   "authz-replay": command({ usage: "authz-replay <recordRoot> <outdir> --roles[-file] JSON", desc: "authz differential replay (live-baseline verdicts)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [recordRoot, dir] = positional as [string, string, ...string[]];
@@ -66,15 +70,17 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const roles = await jobj<Record<string, string>>(flags, "roles");
   if (!roles) { console.error("usage: velric-agent role-matrix <reconRoot> <outdir> --roles[-file] JSON [--role-levels[-file] J] [--expectations[-file] J]"); return 2; }
   const { probeRoleMatrix } = await import("../../domain/roleMatrix.js");
-  out(await probeRoleMatrix({
+  const r = await probeRoleMatrix({
     reconRoot, outputRoot: dir, roles,
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     maxEndpoints: num(flags["max-endpoints"]),
     roleLevels: await jobj<Record<string, number>>(flags, "role-levels"),
     expectations: await jobj<Record<string, readonly string[]>>(flags, "expectations"),
-  }));
-  return 0;
+  });
+  out(r);
+  // hit = a low-priv role allowed where a credentialed role is denied (escalation) or a declared expectation is violated.
+  return r.escalations.length || r.violations.length ? 0 : 1;
   } }),
   "role-escalate": command({ usage: "role-escalate <url> <outdir> --body-template {}", desc: "privilege escalation params (role field injection differential)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
@@ -109,7 +115,7 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const strListV = (v: string | boolean | undefined): string[] | undefined => typeof v === "string" && v.length > 0 ? v.split(",").map(x => x.trim()).filter(Boolean) : undefined;
   const r = await probeApiVersion({ url, outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, bearer: typeof flags.bearer === "string" ? flags.bearer : undefined, headers: await jobj<Record<string, string>>(flags, "headers"), extraPrefixes: strListV(flags.prefixes), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ probed: r.probed, leaks: r.leaks.length, detail: r.leaks.slice(0, 10), artifacts: r.artifacts });
-  return 0;
+  return r.leaks.length ? 0 : 1;
   } }),
   "header-bypass": command({ usage: "header-bypass <outdir> --urls a,b", desc: "auth-header bypass variants (X-Original-URL etc.)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const dir = positional[0];
@@ -148,15 +154,17 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const [endpoint, schemaFile, dir] = positional as [string, string, string, ...string[]];
   
   const { probeGraphqlAuthz } = await import("../../domain/graphqlAuthz.js");
-  out(await probeGraphqlAuthz({
+  const r = await probeGraphqlAuthz({
     endpoint, schemaFile, outputRoot: dir,
     token: typeof flags.token === "string" ? flags.token : undefined,
     headers: await jobj<Record<string, string>>(flags, "headers"),
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     maxFields: num(flags["max-fields"]),
-  }));
-  return 0;
+  });
+  out(r);
+  // hit = an anonymous field returned data (unauthed[] is exactly the dataLeak rows) or a low-priv token did.
+  return r.unauthed.length || r.lowPriv.some((l) => l.dataLeak) ? 0 : 1;
   } }),
 
   "path-auth-bypass": command({ usage: "path-auth-bypass <protectedUrl> <outdir>", desc: "path-confusion filter bypass (20 vector matrix, soft-404 calibrated)", run: async (ctx) => {    const { positional, flags, out, num, jobj, resolveProxy } = ctx;

@@ -24,6 +24,7 @@ describe("role-matrix", () => {
     const out = await tmpOut("rm-o-");
     const r = await runCommand("role-matrix", [recon, out], { roles: JSON.stringify({ admin: "role=admin", user: "role=user", anon: "x=1" }) });
     await rmOut(out);
+    // exit 0: the matrix still carries an escalation (user, a rank-0 role, is allowed on /admin/users while anon is credibly denied).
     expect(r.code).toBe(0);
     const cells = (r.json as { matrix: { role: string; endpoint: string; access: string }[] }).matrix;
     expect(cells.find((c) => c.role === "anon" && c.endpoint.endsWith("/admin/users"))?.access).toBe("denied");
