@@ -1,6 +1,7 @@
 import { request, type FetchResult } from "../core/http.js";
-import { writeArtifact } from "../core/artifacts.js";
 import { charSimilarity, normalizeBody } from "../core/text.js";
+import { judge } from "../core/verdict.js";
+import { writeJson } from "../core/artifacts.js";
 
 /** Authorization-filter path confusion: front proxies (nginx/Apache) and the
  *  app container disagree about the normalized path, so the filter guards
@@ -39,8 +40,6 @@ export interface PathBypassResult {
   readonly artifacts: { path: string; bytes: number }[];
 }
 
-const DENY_CODES = new Set([401, 403, 302, 307, 303]);
-const LOGIN_MARKERS = /(sign in|log in|login|unauthorized|forbidden|access denied)/i;
 
 const variantsFor = (path: string): { name: string; path: string; headers?: Record<string, string> }[] => {
   const p = path.startsWith("/") ? path : `/${path}`;
@@ -76,37 +75,23 @@ export const probePathBypass = async (input: PathBypassInput): Promise<PathBypas
 
   const denied = await get(input.protectedUrl);
   const soft = await request(`${origin}/velric-soft404-${Date.now().toString(36)}`, { mode: "fetch", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
-  const deniedNorm = normalizeBody(denied.body);
-  const softNorm = normalizeBody(soft.body);
-
   const variants: PathVariant[] = [];
-  for (const v of variantsFor(path)) {
-    const r = await get(`${origin}${v.path}`, v.headers).catch(() => null);
+  for (const variant of variantsFor(path)) {
+    const r = await get(`${origin}${variant.path}`, variant.headers).catch(() => null);
     if (!r) continue;
-    const norm = normalizeBody(r.body);
-    const simDenied = denied.body ? charSimilarity(norm, deniedNorm) : 0;
-    const simSoft = soft.body ? charSimilarity(norm, softNorm) : 0;
+    // One judgment: login walls, soft-404, WAF pages, shells and denials are decided in core/verdict.
+    const j = judge({ denied, soft, unchanged: denied }, { ...r, url: `${origin}${variant.path}` }, { requestedPath: target.pathname });
     let verdict: PathVerdict;
     let evidence: string;
-    const ok = r.status >= 200 && r.status < 300;
-    const softHit = soft.bytes > 0 && simSoft >= 0.98;
-    if (softHit && !(ok && !LOGIN_MARKERS.test(r.body) && r.bytes > soft.bytes * 1.5)) {
-      verdict = "soft-404"; evidence = `matches soft-404 (sim ${simSoft.toFixed(2)})`;
-    } else if (ok && !LOGIN_MARKERS.test(r.body.slice(0, 4000)) && simDenied < 0.9) {
-      verdict = "bypassed"; evidence = `${r.status}, ${r.bytes}B, ${simDenied < 0.5 ? "fully different" : "partly different"} from denial (sim ${simDenied.toFixed(2)})`;
-    } else if (ok && simDenied < 0.9) {
-      verdict = "probably"; evidence = `${r.status}, ${r.bytes}B but login-ish content still present`;
-    } else if (r.status === denied.status && simDenied >= 0.98) {
-      verdict = "unchanged"; evidence = `same verdict as baseline (${r.status})`;
-    } else {
-      verdict = "blocked"; evidence = `status ${r.status}, sim ${simDenied.toFixed(2)}`;
-    }
-    variants.push({ name: v.name, request: v.headers ? `${v.path} + ${Object.keys(v.headers).join(",")}` : v.path, status: r.status, bytes: r.bytes, similarityToDenied: Number(simDenied.toFixed(3)), verdict, evidence });
+    const simDenied = denied.body ? charSimilarity(normalizeBody(r.body), normalizeBody(denied.body)) : 0;
+    if (j.kind === "hit") { verdict = "bypassed"; evidence = j.evidence; }
+    else if (j.reason === "login-page" || j.reason === "ambiguous") { verdict = "probably"; evidence = j.evidence; }
+    else if (j.reason === "soft-404") { verdict = "soft-404"; evidence = j.evidence; }
+    else if (j.reason === "same-as-baseline" || (j.reason === "denied" && simDenied >= 0.98)) { verdict = "unchanged"; evidence = j.evidence; }
+    else { verdict = "blocked"; evidence = j.evidence; }
+    variants.push({ name: variant.name, request: variant.headers ? `${variant.path} + ${Object.keys(variant.headers).join(",")}` : variant.path, status: r.status, bytes: r.bytes, similarityToDenied: Number(simDenied.toFixed(3)), verdict, evidence });
   }
   const bypassed = variants.filter((v) => v.verdict === "bypassed");
-  const body = JSON.stringify({ protectedUrl: input.protectedUrl, denied: { status: denied.status, bytes: denied.bytes }, soft404: { status: soft.status, bytes: soft.bytes }, variants, bypassed }, null, 2);
-  const artifact = await writeArtifact(input.outputRoot, "path_auth_bypass.json", body);
+  const artifact = await writeJson(input.outputRoot, "path_auth_bypass.json", { protectedUrl: input.protectedUrl, denied: { status: denied.status, bytes: denied.bytes }, soft404: { status: soft.status, bytes: soft.bytes }, variants, bypassed });
   return { denied: { status: denied.status, bytes: denied.bytes }, variants, bypassed, artifacts: [artifact] };
 };
-
-void DENY_CODES;

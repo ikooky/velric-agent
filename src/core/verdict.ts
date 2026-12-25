@@ -84,7 +84,10 @@ const landedOnLogin = (r: Response, o: JudgeOptions): boolean => {
     if (o.requestedPath) { try { if (new URL(loc, r.url ?? "http://x").pathname.replace(/\/$/, "") !== o.requestedPath.replace(/\/$/, "")) return true; } catch { return true; } }
     return false;
   }
-  if (r.finalUrl && o.requestedPath && r.url !== undefined) { try { if (new URL(r.finalUrl).pathname.replace(/\/$/, "") !== o.requestedPath.replace(/\/$/, "")) return true; } catch { /* ignore */ } }
+  // A followed redirect: finalUrl differs from the URL that was actually requested.
+  if (r.finalUrl && o.requestedPath && r.url !== undefined && r.finalUrl !== r.url) {
+    try { if (new URL(r.finalUrl).pathname.replace(/\/$/, "") !== o.requestedPath.replace(/\/$/, "")) return true; } catch { /* ignore */ }
+  }
   return false;
 };
 

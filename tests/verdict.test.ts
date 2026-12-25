@@ -26,7 +26,7 @@ describe("judge — login redirect is never access", () => {
     expect(judge(base, r)).toMatchObject({ reason: "login-redirect" });
   });
   it("followed redirect that landed on login (finalUrl differs) = miss", () => {
-    const r = R({ status: 200, body: html("l", 100, "Sign in"), finalUrl: "https://h/login", url: "https://h/login" });
+    const r = R({ status: 200, body: html("l", 100, "Sign in"), url: "https://h/admin", finalUrl: "https://h/login" });
     const v = judge(base, r, { requestedPath: "/admin" });
     expect(v).toMatchObject({ kind: "miss", reason: "login-redirect" });
   });
