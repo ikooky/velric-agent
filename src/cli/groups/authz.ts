@@ -101,7 +101,7 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const strList3 = (v: string | boolean | undefined): string[] | undefined => typeof v === "string" && v.length > 0 ? v.split(",").map(x => x.trim()).filter(Boolean) : undefined;
   const r = await probeRoleEscalation({ url, method: typeof flags.method === "string" ? flags.method : undefined, bodyTemplate: typeof flags["body-template"] === "string" ? flags["body-template"] : undefined, fields: strList3(flags.fields), outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout), uniquify: flags.uniquify === true });
   out({ probed: r.probed, findings: r.findings.length, detail: r.findings.slice(0, 15), artifacts: r.artifacts });
-  return 0;
+  return r.findings.length ? 0 : 1;
   },
   "mass-assign": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
