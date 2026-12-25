@@ -74,6 +74,10 @@ const findPlan = (body: string): string => {
 const served = (v: Verdict): boolean => v.kind === "hit";
 const notServed = (v: Verdict): string => (v.kind === "miss" ? `${v.reason}: ${v.evidence}` : "");
 
+/** Not on strategies/differential by design: the verdict is a cross-probe state machine
+ *  (anonymous → free-account baseline → payload similarity → plan-claim forgery → gate
+ *  aggregation), not "variants vs one baseline". Every probe's generic response shape is
+ *  judged by core/verdict; the gate logic below is the module's. */
 export const probeEntitlementBypass = async (input: EntBypassInput): Promise<EntBypassResult> => {
   const requestedPath = (() => { try { return new URL(input.premiumUrl).pathname; } catch { return undefined; } })();
   // Judge every premium-URL answer against the path actually requested, so a followed redirect

@@ -18,7 +18,10 @@ export interface SmuggleResult {
 const asResponse = (r: RawHttpResult, url: string): Response => ({
   status: r.status, body: r.body, bytes: r.receivedBytes || r.body.length, contentType: r.headers["content-type"] ?? "", headers: r.headers, url, finalUrl: url, complete: r.complete, truncated: r.truncated,
 });
-/** Canonicalization and framing acceptance are candidates, not proof of desync. */
+/** Canonicalization and framing acceptance are candidates, not proof of desync.
+ *  Not on strategies/differential by design: every probe is a RAW socket exchange with a
+ *  hand-written request line and conflicting framing — the engine's `request()` cannot carry it.
+ *  Generic response shapes (login / soft-404 / shell / WAF) still go through core/verdict. */
 export const probeSmuggle = async (input: SmuggleInput): Promise<SmuggleResult> => {
   const u = new URL(input.baseUrl); if (!["http:", "https:"].includes(u.protocol)) throw new Error("unsupported URL protocol");
   const prefix = u.pathname.replace(/\/$/, ""); const canonical = `${prefix}/healthz-velric`;
