@@ -147,7 +147,7 @@ const DOCS: Record<string, CmdDoc> = {
   "mass-assign": { usage: "mass-assign <recordRoot> <outdir>", desc: "mass-assignment sink probe (--fields a,b)" },
   "api-version": { usage: "api-version <versioned-api-url> <outdir>", desc: "API version authz drift (v0..v4 downgrade leaks)" },
   "header-bypass": { usage: "header-bypass <outdir> --urls a,b", desc: "auth-header bypass variants (X-Original-URL etc.)" },
-  "verb-matrix": { usage: "verb-matrix <outdir> --urls a,b", desc: "HTTP verb override matrix probe" },
+  "verb-matrix": { usage: "verb-matrix <outdir> --urls a,b [--allow-destructive]", desc: "HTTP verb override matrix probe (judged by core/verdict; mutating verbs only with --allow-destructive)" },
   "graphql-authz": { usage: "graphql-authz <endpoint> <schemaFile> <outdir>", desc: "GraphQL per-field authz differential" },
   // logic
   "entitlement-bypass": { usage: "entitlement-bypass <premiumUrl> <accountUrl> <outdir>", desc: "paywall enforcement test (anon/free/claim forgery)" },

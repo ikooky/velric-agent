@@ -159,19 +159,21 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const dir = positional[0];
   const urls = jarr(flags, "urls");
   if (!dir || !urls) {
-    console.error("usage: verb-matrix <outdir> --urls a,b [--max N]");
+    console.error("usage: verb-matrix <outdir> --urls a,b [--max N] [--allow-destructive]");
     return 2;
   }
   const { probeVerbMatrix } = await import("../../domain/verbMatrix.js");
-  out(await probeVerbMatrix({
+  const r = await probeVerbMatrix({
     urls, outputRoot: dir,
     cookie: typeof flags.cookie === "string" ? flags.cookie : undefined,
     headers: await jobj<Record<string, string>>(flags, "headers"),
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     maxUrls: num(flags.max),
-  }));
-  return 0;
+    allowDestructive: flags["allow-destructive"] === true,
+  });
+  out(r);
+  return r.verbGaps.length ? 0 : 1;
   },
   "graphql-authz": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
