@@ -235,7 +235,7 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const { probeWafAdapt } = await import("../../domain/wafAdapt.js");
   const p = flags.param;
   const inWhere = flags.in;
-  out(await probeWafAdapt({
+  const r = await probeWafAdapt({
     url, payload, outputRoot: dir,
     param: typeof p === "string" ? p : undefined,
     in: inWhere === "query" || inWhere === "body" || inWhere === "header" || inWhere === "path" ? inWhere : undefined,
@@ -244,15 +244,17 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     maxAttempts: num(flags["max-attempts"]),
-  }));
-  return 0;
+  });
+  out(r);
+  // hit = the payload was delivered past the WAF by some transport (null = every attempt blocked).
+  return r.deliveredBy !== null ? 0 : 1;
   } }),
   "oob-confirm": command({ usage: "oob-confirm <url> <outdir> --payloads a,b", desc: "OOB callback confirmation (interactsh)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
   const payloads = jarr(flags, "payloads");
   if (!payloads) { console.error("usage: velric-agent oob-confirm <url> <outdir> --payloads a,b"); return 2; }
   const { probeOob } = await import("../../domain/oobConfirm.js");
-  out(await probeOob({
+  const r = await probeOob({
     url, outputRoot: dir, payloads,
     positions: await jarrObj<{ param: string; in: "query" | "body" | "header" | "path" }>(flags, "positions"),
     method: typeof flags.method === "string" ? flags.method : undefined,
@@ -262,8 +264,9 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     proxy: await resolveProxy(flags),
     timeoutMs: num(flags.timeout),
     pollMs: num(flags.poll),
-  }));
-  return 0;
+  });
+  out(r);
+  return r.confirmed.length ? 0 : 1;
   } }),
   "smuggle-probe": command({ usage: "smuggle-probe <baseUrl> <outdir>", desc: "request-smuggling differential", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [b, dir] = positional as [string, string, ...string[]];
@@ -277,15 +280,18 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const [b, dir] = positional as [string, string, ...string[]];
   
   const { probeOidc } = await import("../../domain/oidc.js");
-  out(await probeOidc({ baseUrl: b, outputRoot: dir, proxy: await resolveProxy(flags) }));
-  return 0;
+  const r = await probeOidc({ baseUrl: b, outputRoot: dir, proxy: await resolveProxy(flags) });
+  out(r);
+  // hit = a config weakness was found; found[] (an OIDC/OAuth/SAML document exists) is discovery, not a finding.
+  return r.findings.length ? 0 : 1;
   } }),
   "cors": command({ usage: "cors <baseUrl> <outdir>", desc: "CORS misconfiguration probe", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [base, dir] = positional as [string, string, ...string[]];
   
   const { probeCors } = await import("../../domain/cors.js");
-  out(await probeCors({ baseUrl: base, outputRoot: dir, proxy: await resolveProxy(flags) }));
-  return 0;
+  const r = await probeCors({ baseUrl: base, outputRoot: dir, proxy: await resolveProxy(flags) });
+  out(r);
+  return r.misconfigured ? 0 : 1;
   } }),
   "cors-deep": command({ usage: "cors-deep <url> <outdir>", desc: "CORS exploitability matrix (reflection × credentials, preflight)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
@@ -294,7 +300,7 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const strListC = (v: string | boolean | undefined): string[] | undefined => typeof v === "string" && v.length > 0 ? v.split(",").map(x => x.trim()).filter(Boolean) : undefined;
   const r = await probeCorsDeep({ url, subdomains: strListC(flags.subdomains), outputRoot: dir, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, headers: await jobj<Record<string, string>>(flags, "headers"), proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout) });
   out({ probed: r.probed, exploitable: r.exploitable.length, detail: r.exploitable, preflightMethods: r.preflightMethods, artifacts: r.artifacts });
-  return 0;
+  return r.exploitable.length ? 0 : 1;
   } }),
   "ws-auth": command({ usage: "ws-auth <wsUrl> <outdir>", desc: "WebSocket auth gap (anonymous upgrade, cross-origin, push; raw RFC6455)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [url, dir] = positional as [string, string, ...string[]];
@@ -303,7 +309,7 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
   const strListW = (v: string | boolean | undefined): string[] | undefined => typeof v === "string" && v.length > 0 ? v.split(",").map(x => x.trim()).filter(Boolean) : undefined;
   const r = await probeWsAuth({ url, origins: strListW(flags.origins), outputRoot: dir, headers: await jobj<Record<string, string>>(flags, "headers"), timeoutMs: num(flags.timeout) });
   out({ probed: r.probed, anonymousAccepted: r.anonymousAccepted, crossOriginAccepted: r.crossOriginAccepted, pushWithoutAuth: r.pushWithoutAuth, cases: r.cases, artifacts: r.artifacts });
-  return 0;
+  return r.anonymousAccepted || r.crossOriginAccepted || r.pushWithoutAuth ? 0 : 1;
   } }),
   "graphql-deep": command({ usage: "graphql-deep <endpoint> <outdir>", desc: "GraphQL introspection + schema", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [ep, dir] = positional as [string, string, ...string[]];
@@ -369,7 +375,7 @@ export const PlatformHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     maxBlobs: num(flags["max-blobs"]),
   });
   out({ blobsScanned: r.blobsScanned, exposures: r.exposures.map((e) => ({ method: e.method, url: e.url, kinds: e.kinds })), credentialPairs: r.credentialPairs.map((c) => ({ name: c.name, url: c.url, method: c.method })), artifacts: r.artifacts });
-  return 0;
+  return r.exposures.length || r.credentialPairs.length ? 0 : 1;
   } }),
   "replay-tamper": command({ usage: "replay-tamper <recordRoot> <outdir>", desc: "replay recorded exchanges with tamper rules (--rules-file, --apply)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
   const [recordRoot, dir] = positional as [string, string, ...string[]];
