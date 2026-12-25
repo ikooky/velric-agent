@@ -61,7 +61,8 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     recordRoot, outputRoot: dir, roles,
     roleHeaders: await jobj<Record<string, Record<string, string>>>(flags, "role-headers"),
     markers: await jobj<Record<string, string[]>>(flags, "markers"),
-    anonymous: flags.anonymous === true,
+    // domain default is anonymous=true; only an explicit --anonymous=false turns it off
+    anonymous: typeof flags.anonymous === "boolean" ? flags.anonymous : undefined,
     exchangeIds: jarr(flags, "ids"),
     methods: jarr(flags, "methods"),
     proxy: await resolveProxy(flags),
@@ -72,7 +73,9 @@ export const AuthzHandlers: Record<string, (ctx: Ctx) => Promise<number>> = {
     apply: flags.apply === true,
   });
   out({ replayed: r.replayed, bypassed: r.bypassed.map((c) => ({ url: c.url, role: c.role, note: c.note })), enforced: r.enforced.length, unknown: r.unknown.length, artifacts: r.artifacts });
-  return 0;
+  // Dry inventory (apply=false) is a listing, not a verdict: exit 0. With replay applied, 0 only when a bypass was proven.
+  // 0 only when a replay proved a bypass. Dry inventory (no --apply) is a listing: exit 1.
+  return flags.apply === true && r.bypassed.length > 0 ? 0 : 1;
   },
   "role-matrix": async (ctx) => {
     const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;

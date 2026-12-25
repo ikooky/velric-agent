@@ -1,5 +1,6 @@
 import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
+import { judge } from "../core/verdict.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { normalizeBody, tokenSimilarity } from "../core/text.js";
 import { join } from "node:path";
@@ -262,9 +263,12 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
         liveBaseHeaders[k.toLowerCase()] = v;
       }
       const liveBase = await request(e.url, { ...opts, method: e.method, headers: liveBaseHeaders, body: body ?? undefined });
-      const liveBase2 = liveBase.status > 0 && liveBase.status < 400 ? await request(e.url, { ...opts, method: e.method, headers: liveBaseHeaders, body: body ?? undefined }) : liveBase;
+      const liveJudge = judge({}, { ...liveBase, url: e.url }, { requestedPath: new URL(e.url).pathname });
+      // A login wall / WAF page / shell as the live baseline = the recorded session is dead or the
+      // edge is blocking: no second stability fetch, no role replays.
+      const liveBase2 = liveBase.status > 0 && liveBase.status < 400 && liveJudge.kind === "hit" ? await request(e.url, { ...opts, method: e.method, headers: liveBaseHeaders, body: body ?? undefined }) : liveBase;
       const liveStable = liveBase.status > 0 && liveBase2.sha256 === liveBase.sha256;
-      if (liveBase.status === 0 || liveBase.status >= 400 || (liveBase.complete ?? true) === false || !liveStable) {
+      if (liveBase.status === 0 || liveBase.status >= 400 || (liveBase.complete ?? true) === false || !liveStable || liveJudge.kind === "miss") {
         for (const role of replayRoles) {
           cells.push({ exchangeId: e.id, method: e.method, url: e.url, role, baselineStatus: e.status ?? 0, replayStatus: -1, redirectedAway: false, verdict: "unknown", note: `skip: live baseline failed (${liveBase.status || (liveBase.complete === false ? "incomplete" : liveStable ? "unreachable" : "unstable")}) — recorded verdict may be stale` });
         }
@@ -285,23 +289,18 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
           cells.push({ exchangeId: e.id, method: e.method, url: e.url, role, baselineStatus: e.status ?? 0, replayStatus: 0, redirectedAway: false, verdict: "unknown", note: `unreachable: ${r.error ?? "network"}` });
           continue;
         }
-        let landed = "";
-        try { landed = new URL(r.finalUrl ?? e.url).pathname.replace(/\/$/, ""); } catch { landed = ""; }
-        const probed = new URL(e.url).pathname.replace(/\/$/, "");
-        // Manual-redirect mode: a 3xx carrying a Location is an undollowed hop.
-        // A login-ish Location (or any path away from the probe) is the auth
-        // wall signal read from the followed redirect chain — we read it from
-        // the single hop instead.
-        const locationHeader = r.headers?.["location"] ?? "";
-        const manualHopAway = r.status >= 300 && r.status < 400 && locationHeader !== "" &&
-          (() => { try { return new URL(locationHeader, e.url).pathname.replace(/\/$/, "") !== probed; } catch { return true; } })();
-        const redirectedAway = (r.finalUrl != null && landed !== probed) || manualHopAway;
-        const deniedish = r.status >= 200 && r.status < 300 && (DENIAL_BODY_RE.test(r.body.slice(0, 2048)) || extraDeny.some((f) => new RegExp(f).test(r.body.slice(0, 4096))));
-        // Same reachability band as the exchange filter (202): 2xx AND 3xx —
-        // a 3xx baseline is a reachable resource whose redirect landing decides.
+        // Generic shapes are decided once, in core/verdict: login redirect / login page / WAF block /
+        // deniedish 200 / shell page. The module keeps what is specific to authz replay: canary
+        // markers, the fingerprint / normalized / key-value tiers, the anonymous downgrade and the
+        // session-expiry circuit breaker.
+        // Same reachability band as the exchange filter (202): 2xx AND 3xx — a 3xx baseline is a reachable resource.
         const baseSuccess = liveBase.status >= 200 && liveBase.status < 400;
-        // Empty-shell denial (menu-only HTML, no data rows) — same heuristic as roleMatrix.
-        const shellDenied = r.status === 200 && r.contentType.includes("html") && (r.body.match(/<td/g) ?? []).length <= 2 && r.body.length > 3000;
+        // No `unchanged` reference for judge here: for authz replay "same as the baseline" IS the
+        // bypass evidence — the module's fingerprint/normalized/key-value tiers decide that. judge only
+        // names the generic non-evidence shapes (login/WAF/deniedish/shell/redirect).
+        const j = judge({}, { ...r, url: e.url }, { requestedPath: new URL(e.url).pathname });
+        const redirectedAway = j.kind === "miss" && j.reason === "login-redirect";
+        const waf = j.kind === "miss" && j.reason === "waf-blocked" ? j.waf : undefined;
 
         let verdict: EnforcementCell["verdict"];
         let note: string;
@@ -320,10 +319,10 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
           : foreignMarkers.find((m) => m.length > 0 && r.body.includes(m));
         if (hitMarker !== undefined && r.status >= 200 && r.status < 300) {
           verdict = "bypassed"; note = `marker leak: foreign canary "${hitMarker.slice(0, 24)}" in response body — content-level cross-principal proof`;
-        } else if (r.status === 429 || (r.status >= 500 && r.status < 600)) {
+        } else if (r.status === 429 || (r.status >= 500 && r.status < 600) || waf !== undefined) {
           // Infrastructure noise ≠ application authz verdict (Authz-ExeC WAF tier):
           // rate limiting / WAF / origin errors are not authorization evidence.
-          verdict = "unknown"; note = `infra-blocked (status ${r.status}) — not an authz signal`;
+          verdict = "unknown"; note = waf ? `infra-blocked: waf ${waf} block page (status ${r.status}) — not an authz signal` : `infra-blocked (status ${r.status}) — not an authz signal`;
         } else if (redirectedAway) {
           verdict = "enforced"; note = "redirected away (auth wall)";
         } else if (r.status === 401 || r.status === 403) {
@@ -336,8 +335,9 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
               note = "denied with 401 — session-expired suspected, role circuit-broken (remaining exchanges skipped)";
             }
           }
-        } else if (deniedish || shellDenied) {
-          verdict = "enforced"; note = "2xx denial-shaped body";
+        } else if ((j.kind === "miss" && (j.reason === "deniedish-200" || j.reason === "shell-page" || j.reason === "login-page"))
+                   || (r.status >= 200 && r.status < 300 && extraDeny.some((f) => new RegExp(f).test(r.body.slice(0, 4096))))) {
+          verdict = "enforced"; note = j.kind === "miss" ? `2xx denial-shaped answer (${j.reason})` : "2xx matches a deny fingerprint supplied for this app";
         } else if ((r.status >= 200 && r.status < 300) && ["[]", "{}", ""].includes(r.body.trim()) && baseSuccess && liveBase.body.trim() !== "") {
           // Empty success on a LIVE baseline that HAD content = row-level
           // filtering, a soft denial ("empty success" tier). Judged against the
@@ -370,7 +370,7 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
             verdict = "suspect"; note = `normalized bodies match (sim ${sim.toFixed(2)}) but identity fields drifted (${kv.driftedKeys.slice(0, 3).join(",")}) — candidate, needs marker/policy proof`;
           } else if (nBase !== null && sim >= 0.9) {
             verdict = "bypassed"; note = `normalized bodies match (token similarity ${sim.toFixed(2)} — volatile noise stripped)`;
-          } else if (nBase !== null && (kv = keyValueDiff(r.body, baseRawForKv)).match >= 0.9) {
+          } else if (nBase !== null && (kv = keyValueDiff(r.body, baseRawForKv)).match >= 0.9 || (kv = keyValueDiff(r.body, baseRawForKv)).identityDrift && kv.match >= 0.6) {
             // percentage_match is a CANDIDATE tier, never proof: high key
             // overlap with identity-field drift is exactly the shape of both a
             // legitimate own-profile response AND a cross-principal leak. Only
@@ -383,6 +383,8 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
           } else {
             verdict = "unknown"; note = `2xx but body differs from baseline (${replayFp} vs ${baseFp}, sim ${sim.toFixed(2)}) — manual check`;
           }
+        } else if (j.kind === "miss") {
+          verdict = "unknown"; note = `non-evidence answer (${j.reason}: ${j.evidence})`;
         } else if (r.status === 404) {
           // ACL-based invisibility: 404 for a resource the baseline reached
           // is hidden-or-missing, never a confirmed denial (fail-open-to-unknown).
@@ -409,7 +411,10 @@ export const replayAuthz = async (input: AuthzReplayInput): Promise<AuthzReplayR
     }
   }
 
-  const bypassed = cells.filter((c) => c.verdict === "bypassed");
+  // An anonymous read of a PUBLIC endpoint records the public access on its own cell but is not
+  // a cross-principal bypass — it must not count as a finding.
+  const publicExchange = new Set(cells.filter((c) => c.role === "__anonymous__" && c.verdict === "bypassed").map((c) => c.exchangeId));
+  const bypassed = cells.filter((c) => c.verdict === "bypassed" && !(c.role === "__anonymous__" && publicExchange.has(c.exchangeId)));
   const enforced = cells.filter((c) => c.verdict === "enforced");
   const unknown = cells.filter((c) => c.verdict === "unknown");
   const artifact = await writeJson(input.outputRoot, "authz_replay.json", { replayed: exchanges.length, cells, bypassed, enforced, unknown });
