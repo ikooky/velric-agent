@@ -1,6 +1,7 @@
 import { writeJson } from "../core/artifacts.js";
 import { request, type FetchResult } from "../core/http.js";
-import { discoveryOrigin, discoverySignature, discoveryBaseline } from "./pathProbe.js";
+import { judge, type Baseline } from "../core/verdict.js";
+import { discoveryOrigin, discoveryBaseline } from "./pathProbe.js";
 
 /** Framework admin-surface discovery: well-known unauthenticated management
  *  endpoints (Spring actuator, swagger/openapi, druid, nacos, eureka,
@@ -110,44 +111,42 @@ export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<Admin
   const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000, headers: input.headers, identity: { kind: "cookie", value: input.cookie } as const };
   const base = discoveryOrigin(input.baseUrl);
 
-  // Soft-404 calibration: the random-path baseline (core/baseline softBaseline) to EXCLUDE.
+  // Soft-404 calibration: the random-path baseline (core/baseline softBaseline) judges every probe.
   const soft = await discoveryBaseline(base, input);
-  const softSigs = new Set(soft ? [discoverySignature(soft)] : []);
+  const baseline: Baseline = { soft };
 
   const found: AdminSurfaceFound[] = [];
   const candidates: { url: string; reason: string }[] = [];
   let probed = 0;
 
-  for (const s of SURFACES) {
-    const url = `${base}${s.path}`;
+  /** One probe, one judgment. Reachability (soft-404, login redirect/page, WAF,
+   *  denial, shell) is core/verdict's; only product-content recognition is ours. */
+  const classify = (url: string, kind: string, r: FetchResult, extra?: (body: string) => string | undefined): void => {
     probed += 1;
-    const r = await request(url, { ...opts, method: "GET" });
-    const isSoft404 = softSigs.has(discoverySignature(r));
-    const evidence = surfaceEvidence(s.kind, r.body);
-    const reachable = r.status >= 200 && r.status < 300 && r.bytes > 0 && !isSoft404 && r.complete !== false && !r.truncated && !r.error;
-    if (reachable && evidence) {
-      found.push({ url, kind: s.kind, status: r.status, bytes: r.bytes, evidence: s.evidence?.(r.body.slice(0, 4096)) ?? evidence });
-    } else if (reachable && !evidence && s.kind.endsWith("console") || (reachable && !evidence && ["admin-generic", "console-generic"].includes(s.kind))) {
+    const j = judge(baseline, { ...r, url }, { requestedPath: new URL(url).pathname });
+    if (j.kind === "miss") {
+      // A reachable panel that turns out to be a login wall is still a LEAD
+      // (the panel exists); a shell/soft-404/WAF/redirect is not.
+      if (j.reason === "login-page" || j.reason === "ambiguous") candidates.push({ url, reason: "product-content-unverified" });
+      return;
+    }
+    const evidence = surfaceEvidence(kind, r.body);
+    if (evidence) found.push({ url, kind, status: r.status, bytes: r.bytes, evidence: extra?.(r.body.slice(0, 4096)) ?? evidence });
+    else if (kind.endsWith("console") || kind === "admin-generic" || kind === "console-generic") {
       // A reachable panel without recognized product content is a LEAD, not a
       // finding (login walls look exactly like this) — preserved with its
       // reason instead of silently dropped.
       candidates.push({ url, reason: "product-content-unverified" });
     }
+  };
+
+  for (const s of SURFACES) {
+    classify(`${base}${s.path}`, s.kind, await request(`${base}${s.path}`, { ...opts, method: "GET" }), s.evidence);
     // Subpaths are probed INDEPENDENTLY of the parent: a locked-down /actuator
     // with an exposed /actuator/env is precisely the misconfiguration class
     // this probe exists to find.
     for (const sub of s.subs ?? []) {
-      const su = `${base}${sub.path}`;
-      probed += 1;
-      const sr = await request(su, { ...opts, method: "GET" });
-      const subSoft = softSigs.has(discoverySignature(sr));
-      const subEvidence = surfaceEvidence(sub.kind, sr.body);
-      const subReachable = sr.status >= 200 && sr.status < 300 && sr.bytes > 0 && !subSoft && sr.complete !== false && !sr.truncated && !sr.error;
-      if (subReachable && subEvidence) {
-        found.push({ url: su, kind: sub.kind, status: sr.status, bytes: sr.bytes, evidence: sub.evidence?.(sr.body.slice(0, 4096)) ?? subEvidence });
-      } else if (subReachable && !subEvidence) {
-        candidates.push({ url: su, reason: "product-content-unverified" });
-      }
+      classify(`${base}${sub.path}`, sub.kind, await request(`${base}${sub.path}`, { ...opts, method: "GET" }), sub.evidence);
     }
   }
 
