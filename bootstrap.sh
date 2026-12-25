@@ -57,6 +57,9 @@ verify() {
   n="$(printf '%s\n' "$out" | grep -cE '^  velric-agent [a-z0-9]')"
   [ "$n" -ge 40 ] || { log_err "command matrix incomplete ($n commands)"; return 1; }
   log_ok "verified: $n commands available"
+  # The README command section is rendered from the registry; refuse to call a drifted README "verified".
+  node scripts/gen-readme-commands.ts --check >/dev/null 2>&1 || { log_err "README command section out of sync — run: node scripts/gen-readme-commands.ts"; return 1; }
+  log_ok "README command section in sync"
 }
 
 case "${1:-install}" in
