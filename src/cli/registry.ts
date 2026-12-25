@@ -8,7 +8,7 @@ import { AuthnHandlers } from "./groups/authn.js";
 import { AuthzHandlers } from "./groups/authz.js";
 import { LogicHandlers } from "./groups/logic.js";
 import { PlatformHandlers } from "./groups/platform.js";
-import type { Ctx } from "./shared.js";
+import type { Ctx, CommandHandler } from "./shared.js";
 
 export interface GroupSpec {
   readonly id: string;
@@ -40,8 +40,8 @@ export const usageText = (): string => {
   for (const g of GROUPS) {
     lines.push(`  # ${g.title} — ${g.summary}`);
     for (const [cmd, fn] of Object.entries(g.handlers)) {
-      const doc = fnDoc(cmd);
-      lines.push(`  velric-agent ${doc.usage ?? cmd}${doc.desc ? `   ${doc.desc}` : ""}`);
+      const doc = handlerDoc(cmd, fn);
+      lines.push(`  velric-agent ${doc.usage}${doc.desc ? `   ${doc.desc}` : ""}`);
     }
     lines.push("");
   }
@@ -195,3 +195,9 @@ const DOCS: Record<string, CmdDoc> = {
 };
 
 const fnDoc = (cmd: string): CmdDoc => DOCS[cmd] ?? {};
+
+/** Usage/desc for help: the handler's own spec when it is declarative, else the DOCS table. */
+export const handlerDoc = (cmd: string, fn: (ctx: Ctx) => Promise<number>): CmdDoc => {
+  const spec = (fn as CommandHandler).spec;
+  return spec ? { usage: spec.usage, desc: spec.desc } : fnDoc(cmd);
+};

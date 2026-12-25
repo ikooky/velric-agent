@@ -92,3 +92,45 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   }
   return { command, positional, flags };
 };
+
+// ---------------------------------------------------------------------------
+// Declarative handler. A command is `command({ usage, desc, run })`: the usage
+// string is the ONE source — `help` renders it and a missing-argument error
+// prints it — so the two can never drift again. `run` receives the same Ctx
+// helpers and returns the exit code; the wrapper enforces the exit-code
+// convention (0 hit / 1 ran-no-finding / 2 usage) on the usage path only.
+// ---------------------------------------------------------------------------
+
+export type CommandBody = (ctx: Ctx) => Promise<number>;
+
+export interface CommandSpec {
+  /** Full usage line WITHOUT the program name, e.g. "sqli-probe <url> <outdir> --param q". */
+  readonly usage: string;
+  /** One line for `help`. */
+  readonly desc: string;
+  /** Number of leading <placeholder>s in `usage` that are required positionals. Derived from the
+   *  usage string when omitted: every `<…>` before the first `[` counts. */
+  readonly minArgs?: number;
+  readonly run: CommandBody;
+}
+
+export type CommandHandler = CommandBody & { spec: CommandSpec };
+
+/** Count the required positionals in a usage string: `<a> <b> [c]` → 2. */
+export const requiredPositionals = (usage: string): number => {
+  const head = usage.replace(/\[.*$/, "");
+  return (head.match(/<[^>]+>/g) ?? []).length;
+};
+
+export const command = (spec: CommandSpec): CommandHandler => {
+  const min = spec.minArgs ?? requiredPositionals(spec.usage);
+  const handler: CommandHandler = async (ctx) => {
+    if (ctx.positional.length < min) {
+      console.error(`usage: velric-agent ${spec.usage}`);
+      return 2;
+    }
+    return spec.run(ctx);
+  };
+  handler.spec = spec;
+  return handler;
+};
