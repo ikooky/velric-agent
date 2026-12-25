@@ -1,14 +1,18 @@
-import { softBaseline } from "../core/baseline.js";
+import { differential, collectBaseline, type Variant } from "../strategies/differential.js";
 import { writeJson } from "../core/artifacts.js";
-import { request } from "../core/http.js";
-import { judge } from "../core/verdict.js";
+import type { Verdict } from "../core/verdict.js";
 
 /** Signed-URL enforcement: does the storage backend really verify the
  *  signature, or only the presence of a token? Strips signature, strips
  *  expiry, rewrites expiry, case-mangles the key, walks `..` across keys and
  *  re-orders the query. A 200 with real content (not an XML error, not a
  *  login page / SPA shell / soft-404 fallback) on a stripped variant is an
- *  open bucket through a signed door. */
+ *  open bucket through a signed door. This file declares the signature
+ *  manipulations and the storage-error oracle; the baseline (the signed URL
+ *  itself, served as a reference that must NOT make an identical variant read
+ *  as "unchanged" — the same content IS the finding), the origin's soft-404
+ *  shape, the variant loop, admissibility and case records come from
+ *  strategies/differential. */
 
 export interface SignedUrlInput {
   readonly url: string;
@@ -46,45 +50,62 @@ const rebuild = (u: URL, mutate: (q: URLSearchParams) => void): string => {
   return c.href;
 };
 
+type Kind = "sig" | "exp" | "other";
+const MANIPULATIONS: { name: string; kind: Kind; rewrite: (u: URL) => string }[] = [
+  { name: "signature-stripped", kind: "sig", rewrite: (u) => rebuild(u, (q) => { for (const k of SIG_KEYS) q.delete(k); }) },
+  { name: "expiry-stripped", kind: "exp", rewrite: (u) => rebuild(u, (q) => { for (const k of EXPIRY_KEYS) q.delete(k); }) },
+  { name: "signature+expiry-stripped", kind: "sig", rewrite: (u) => rebuild(u, (q) => { for (const k of [...SIG_KEYS, ...EXPIRY_KEYS]) q.delete(k); }) },
+  { name: "expiry-extended", kind: "exp", rewrite: (u) => rebuild(u, (q) => { for (const k of EXPIRY_KEYS) if (q.has(k)) q.set(k, "604800"); }) },
+  { name: "signature-garbage", kind: "sig", rewrite: (u) => rebuild(u, (q) => { if (q.has("X-Amz-Signature")) q.set("X-Amz-Signature", "0".repeat(64)); else if (q.has("sig")) q.set("sig", "AAAA"); }) },
+  { name: "path-case-changed", kind: "other", rewrite: (u) => { const c = new URL(u.href); c.pathname = c.pathname.replace(/[^/]+$/, (s) => s.toUpperCase()); return c.href; } },
+  { name: "path-dot-segment", kind: "other", rewrite: (u) => { const c = new URL(u.href); c.pathname = c.pathname.replace(/\/[^/]+$/, (s) => `${s}/..${s}`); return c.href; } },
+  { name: "query-reordered", kind: "other", rewrite: (u) => { const c = new URL(u.href); const entries = [...c.searchParams.entries()].reverse(); c.search = ""; for (const [k, v] of entries) c.searchParams.append(k, v); return c.href; } },
+];
+
+/** Engine verdict → the frozen enum. A hit on a stripped/rewritten signature or expiry is that
+ *  enforcement being ignored; a hit on a path/query re-spelling is an intact serve; anything
+ *  core/verdict named (login page, SPA shell, soft-404 fallback, redirect, denial, WAF) is blocked. */
+const toCase = (m: (typeof MANIPULATIONS)[number], c: { status: number; bytes: number; verdict: Verdict; note?: string }): SignedCase => {
+  if (c.note !== undefined) return { name: m.name, status: c.status, bytes: c.bytes, verdict: "blocked", evidence: c.note };
+  const j = c.verdict;
+  if (j.kind === "hit") {
+    const verdict: SignedVerdict = m.kind === "sig" ? "signature-ignored" : m.kind === "exp" ? "expiry-ignored" : "intact";
+    const what = m.kind === "sig" ? "signature" : m.kind === "exp" ? "expiry" : "identifier";
+    return { name: m.name, status: c.status, bytes: c.bytes, verdict, evidence: `${c.status}, ${c.bytes}B served without valid ${what}${j.confidence === "confirmed" ? "" : ` (${j.evidence})`}` };
+  }
+  return { name: m.name, status: c.status, bytes: c.bytes, verdict: "blocked", evidence: j.evidence };
+};
+
 export const probeSignedUrl = async (input: SignedUrlInput): Promise<SignedUrlResult> => {
   const u = new URL(input.url);
   const signed = [...u.searchParams.keys()].some((k) => SIG_KEYS.includes(k) || EXPIRY_KEYS.includes(k));
-  const cases: SignedCase[] = [];
-  const get = (url: string) => request(url, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
-  const requestedPath = u.pathname;
+  const engine = { outputRoot: input.outputRoot, artifactName: "signed_url.json", proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 };
+  // The signed request is NOT an "unchanged" reference for judge: a variant answering the SAME
+  // content is exactly the finding (the signature was ignored). It is still the baseline ROW, so it
+  // is served once here, before the variants, as before.
+  const baseline = { unchanged: false as const, soft: true as const };
+  const variants: Variant[] = MANIPULATIONS.map((m) => ({ name: m.name, mutate: () => ({ url: m.rewrite(u) }) }));
 
-  const base = await get(u.href);
-  cases.push({ name: "baseline", status: base.status, bytes: base.bytes, verdict: "intact", evidence: `original ${base.status}, ${base.bytes}B` });
-  // Soft-404 shape of this origin: a 200 that is really the frontend's "not found" page is not an open object.
-  const soft = await softBaseline(u.href, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000 });
+  const base = await collectBaseline({ url: u.href }, { ...engine, baseline: { unchanged: true, soft: false } });
+  const r = await differential({ url: u.href }, variants, {
+    ...engine,
+    baseline,
+    // Storage-error bodies refuse even on 200 (some gateways wrap the XML in a 200) and on 403/5xx
+    // that judge never admits — the oracle must see every response.
+    oracleOnAny: true,
+    oracle: ({ response }) => {
+      const errorMatch = ERROR_BODY.exec(response.body);
+      return errorMatch ? { hit: false, note: `${response.status}, ${response.bytes}B (${errorMatch[0]})` } : false;
+    },
+  });
 
-  const variants: { name: string; url: string; kind: "sig" | "exp" | "other" }[] = [
-    { name: "signature-stripped", url: rebuild(u, (q) => { for (const k of SIG_KEYS) q.delete(k); }), kind: "sig" },
-    { name: "expiry-stripped", url: rebuild(u, (q) => { for (const k of EXPIRY_KEYS) q.delete(k); }), kind: "exp" },
-    { name: "signature+expiry-stripped", url: rebuild(u, (q) => { for (const k of [...SIG_KEYS, ...EXPIRY_KEYS]) q.delete(k); }), kind: "sig" },
-    { name: "expiry-extended", url: rebuild(u, (q) => { for (const k of EXPIRY_KEYS) if (q.has(k)) q.set(k, "604800"); }), kind: "exp" },
-    { name: "signature-garbage", url: rebuild(u, (q) => { if (q.has("X-Amz-Signature")) q.set("X-Amz-Signature", "0".repeat(64)); else if (q.has("sig")) q.set("sig", "AAAA"); }), kind: "sig" },
-    { name: "path-case-changed", url: (() => { const c = new URL(u.href); c.pathname = c.pathname.replace(/[^/]+$/, (s) => s.toUpperCase()); return c.href; })(), kind: "other" },
-    { name: "path-dot-segment", url: (() => { const c = new URL(u.href); c.pathname = c.pathname.replace(/\/[^/]+$/, (s) => `${s}/..${s}`); return c.href; })(), kind: "other" },
-    { name: "query-reordered", url: (() => { const c = new URL(u.href); const entries = [...c.searchParams.entries()].reverse(); c.search = ""; for (const [k, v] of entries) c.searchParams.append(k, v); return c.href; })(), kind: "other" },
-  ];
-
-  for (const v of variants) {
-    const r = await get(v.url);
-    // Module-specific first: a storage-backend error body is a refusal even on 200 (some gateways wrap the XML in a 200).
-    const errorMatch = ERROR_BODY.exec(r.body);
-    if (errorMatch) { cases.push({ name: v.name, status: r.status, bytes: r.bytes, verdict: "blocked", evidence: `${r.status}, ${r.bytes}B (${errorMatch[0]})` }); continue; }
-    // Then core/verdict: login pages, SPA shells, soft-404 fallbacks, redirects and denials are not "served".
-    const j = judge({ soft }, { ...r, url: v.url }, { requestedPath });
-    if (j.kind === "hit") {
-      const verdict: SignedVerdict = v.kind === "sig" ? "signature-ignored" : v.kind === "exp" ? "expiry-ignored" : "intact";
-      cases.push({ name: v.name, status: r.status, bytes: r.bytes, verdict, evidence: `${r.status}, ${r.bytes}B served without valid ${v.kind === "sig" ? "signature" : v.kind === "exp" ? "expiry" : "identifier"}${j.confidence === "confirmed" ? "" : ` (${j.evidence})`}` });
-    } else {
-      cases.push({ name: v.name, status: r.status, bytes: r.bytes, verdict: "blocked", evidence: j.evidence });
-    }
-  }
+  const baselineRow: SignedCase = base.unchanged
+    ? { name: "baseline", status: base.unchanged.status, bytes: base.unchanged.bytes, verdict: "intact", evidence: `original ${base.unchanged.status}, ${base.unchanged.bytes}B` }
+    : { name: "baseline", status: 0, bytes: 0, verdict: "intact", evidence: "original unreachable" };
+  const cases: SignedCase[] = [baselineRow, ...r.cases.map((c) => toCase(MANIPULATIONS.find((x) => x.name === c.variant)!, c))];
 
   const exploitable = cases.some((c) => c.verdict === "signature-ignored" || c.verdict === "expiry-ignored");
+  // The engine's per-case record is replaced by the module's document (same file name).
   const artifact = await writeJson(input.outputRoot, "signed_url.json", { url: input.url, signed, cases, exploitable });
   return { signed, cases, exploitable, artifacts: [artifact] };
 };
