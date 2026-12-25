@@ -1,13 +1,15 @@
 import { request, type FetchResult } from "../core/http.js";
-import { writeArtifact } from "../core/artifacts.js";
-import { charSimilarity, normalizeBody } from "../core/text.js";
+import { writeJson } from "../core/artifacts.js";
+import { softBaseline } from "../core/baseline.js";
+import { judge, type Baseline } from "../core/verdict.js";
 
 /** Runtime config leakage in SPAs: config.js / env.js / runtime-config.json
  *  bundles that are served in production and carry keys the build-time
  *  "secrets don't ship" advice promised they wouldn't: Stripe, Firebase,
  *  Supabase service role, Mapbox, Sentry, Auth0, internal hosts, feature
- *  flags, staging URLs. Soft-404 calibrated so a SPA fallback page never
- *  counts as a config file. */
+ *  flags, staging URLs. Every response is judged by core/verdict against a
+ *  core/baseline soft-404 reference, so a SPA fallback page, a login wall or a
+ *  denial never counts as a config file; secret recognition stays local. */
 
 export interface ConfigLeakInput {
   readonly baseUrl: string;
@@ -43,7 +45,8 @@ const SECRETS: { kind: string; re: RegExp }[] = [
   { kind: "stripe-pk", re: /pk_(?:live|test)_[A-Za-z0-9]{10,}/ },
   { kind: "stripe-sk", re: /sk_(?:live|test)_[A-Za-z0-9]{10,}/ },
   { kind: "google-api-key", re: /AIza[0-9A-Za-z_-]{30,}/ },
-  { kind: "firebase-config", re: /"(?:apiKey|authDomain|projectId|storageBucket)"\s*:\s*"[^"]{4,}"/ },
+  // Keys optionally quoted: the Firebase SDK's JS form is `apiKey: "…"`, its JSON form is `"apiKey": "…"`.
+  { kind: "firebase-config", re: /"?(?:apiKey|authDomain|projectId|storageBucket)"?\s*:\s*"[^"]{4,}"/ },
   { kind: "supabase-key", re: /eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{20,}/ },
   { kind: "mapbox-token", re: /pk\.[A-Za-z0-9_-]{40,}/ },
   { kind: "sentry-dsn", re: /https:\/\/[0-9a-f]{32}@[^"'\s]+\/\d+/ },
@@ -56,32 +59,44 @@ const SECRETS: { kind: string; re: RegExp }[] = [
 
 const mask = (s: string): string => (s.length <= 10 ? `${s.slice(0, 3)}***` : `${s.slice(0, 6)}***${s.slice(-3)} (${s.length})`);
 
+/** Config bundles are text: JSON, JavaScript, plain text, env files — or a body
+ *  that opens like one. An HTML page is never a config file whatever it says. */
+const isJsLike = (r: Pick<FetchResult, "contentType" | "body">): boolean =>
+  /(json|javascript|text\/plain|octet-stream)/i.test(r.contentType) || /^[\s{([]/.test(r.body);
+
 export const probeConfigLeak = async (input: ConfigLeakInput): Promise<ConfigLeakResult> => {
   const base = new URL(input.baseUrl).href.replace(/\/$/, "");
-  const soft = await request(`${base}/velric-soft-${Date.now().toString(36)}.js`, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 256 * 1024 });
-  const softNorm = normalizeBody(soft.body);
+  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024, identity: { kind: "cookie", value: input.cookie } as const };
+  // Soft-404 reference via core/baseline (random probes must agree; request's
+  // default 256K differential cap applies): the SPA fallback page is "not
+  // found" for every config path, whatever it contains.
+  const soft = await softBaseline(base, { proxy: opts.proxy, timeoutMs: opts.timeoutMs, identity: opts.identity });
+  const baseline: Baseline = { soft };
   const files: ConfigFile[] = [];
   const secrets: ConfigLeakResult["secrets"] = [];
   for (const p of PATHS) {
-    const r = await request(`${base}${p}`, { headers: input.cookie ? { cookie: input.cookie } : undefined, proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10_000, maxBytes: 512 * 1024 });
-    if (r.status >= 200 && r.status < 300) {
-      const simSoft = soft.body ? charSimilarity(normalizeBody(r.body), softNorm) : 0;
-      const isJsLike = /(json|javascript|text\/plain)/i.test(r.contentType) || /^[\s{([]/.test(r.body);
-      const looksLikeConfig = isJsLike && simSoft < 0.95;
-      if (!looksLikeConfig) { files.push({ path: p, status: r.status, bytes: r.bytes, looksLikeConfig, secretKinds: [], evidence: `SPA fallback (sim ${simSoft.toFixed(2)})` }); continue; }
-      const kinds: string[] = [];
-      for (const s of SECRETS) {
-        const m = s.re.exec(r.body);
-        if (!m) continue;
-        kinds.push(s.kind);
-        secrets.push({ path: p, kind: s.kind, masked: mask(m[1] ?? m[0]) });
-      }
-      files.push({ path: p, status: r.status, bytes: r.bytes, looksLikeConfig, secretKinds: kinds, evidence: kinds.length ? `${kinds.join(", ")}` : "config-shaped, no secret pattern" });
-    } else if (r.status !== 404 && r.status !== 0) {
-      files.push({ path: p, status: r.status, bytes: r.bytes, looksLikeConfig: false, secretKinds: [], evidence: `status ${r.status}` });
+    const r = await request(`${base}${p}`, opts);
+    if (r.status === 404 || r.status === 0) continue;
+    const j = judge(baseline, { ...r, url: `${base}${p}` }, { requestedPath: p });
+    if (j.kind === "miss") {
+      // A 2xx that is a login wall or a denial is recorded (the path answered)
+      // but never as a config file; so are redirect/WAF/denied answers with
+      // their status, as before. The fallback page every SPA serves (soft-404 /
+      // shell) stays out of the list entirely.
+      const record = (r.status >= 200 && r.status < 300 && j.reason !== "soft-404" && j.reason !== "shell-page") || j.reason === "redirect" || j.reason === "waf-blocked" || j.reason === "denied";
+      if (record) files.push({ path: p, status: r.status, bytes: r.bytes, looksLikeConfig: false, secretKinds: [], evidence: j.evidence });
+      continue;
     }
+    if (!isJsLike(r)) { files.push({ path: p, status: r.status, bytes: r.bytes, looksLikeConfig: false, secretKinds: [], evidence: "not config-shaped (html page)" }); continue; }
+    const kinds: string[] = [];
+    for (const s of SECRETS) {
+      const m = s.re.exec(r.body);
+      if (!m) continue;
+      kinds.push(s.kind);
+      secrets.push({ path: p, kind: s.kind, masked: mask(m[1] ?? m[0]) });
+    }
+    files.push({ path: p, status: r.status, bytes: r.bytes, looksLikeConfig: true, secretKinds: kinds, evidence: kinds.length ? `${kinds.join(", ")}` : "config-shaped, no secret pattern" });
   }
-  const body = JSON.stringify({ base, files: files.filter((f) => f.looksLikeConfig || f.status !== 200), secrets }, null, 2);
-  const artifact = await writeArtifact(input.outputRoot, "config_leak.json", body);
+  const artifact = await writeJson(input.outputRoot, "config_leak.json", { base, files: files.filter((f) => f.looksLikeConfig || f.status !== 200), secrets });
   return { files, secrets, artifacts: [artifact] };
 };
