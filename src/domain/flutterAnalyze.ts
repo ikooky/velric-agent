@@ -1,7 +1,14 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { writeArtifact } from "../adapters/artifacts.js";
-import { unzipSync } from "fflate";
+import { join } from "node:path";
+import { writeArtifact, artifactPath, ensureDir } from "../adapters/artifacts.js";
+import { unzipSync, type UnzipFileInfo } from "fflate";
+
+/** Upper bound on a single decompressed .so. Real libapp.so tops out around
+ *  60 MB; anything larger is a zip bomb or not a Dart snapshot. */
+const MAX_LIB_BYTES = 256 * 1024 * 1024;
+/** Upper bound on the input APK itself (read into memory once). */
+const MAX_APK_BYTES = 1024 * 1024 * 1024;
 
 /** Flutter app static analysis: unzip the APK, pull libapp.so/libflutter.so,
  *  harvest every API domain / route / key-shaped string from the Dart AOT
@@ -41,7 +48,7 @@ const KEY_RE = /(?:interfaceKey|imgKey|signKey|secretKey|appSecret|apiKey|api_ke
 const STATIC_KEY_RE = /(?:interfaceKey|imgKey|eventSignKey|signKey)\s*=\s*["']([A-Za-z0-9_./+-]{8,80})["']/g;
 const JWT_RE = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
 const DART_CLASS_RE = /package:([a-z0-9_]+)\/([a-zA-Z0-9_/.]+\.dart)/g;
-const VERSION_RE = /Dart version:[\s]*([\d.]+)|dart-lang[\/]sdk@v?([\d.]+)/;
+const VERSION_RE = /Dart version:\s*([\d.]+)|dart-lang[/\\]sdk@v?([\d.]+)/;
 
 const KEY_HINT = /(passw|secret|token|key|sign|credential)/i;
 
@@ -70,13 +77,20 @@ const runTool = (cmd: string, args: string[]): Promise<{ ok: boolean; note: stri
 });
 
 export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult> => {
+  if (input.apkOrSo.endsWith(".apk")) {
+    const st = await stat(input.apkOrSo);
+    if (st.size > MAX_APK_BYTES) throw new Error(`APK too large (${st.size} bytes > ${MAX_APK_BYTES})`);
+  }
   const raw = await readFile(input.apkOrSo);
   const cap = input.maxStrings ?? 400_000;
   let libapp: Buffer | null = null;
   let libflutter: Buffer | null = null;
   if (raw[0] === 0x50 && raw[1] === 0x4b) {
     // APK (zip): pull arm64 libapp/libflutter, fall back to first arch found.
-    const files = unzipSync(raw, { filter: (f) => /^lib\/[^/]+\/(libapp|libflutter)\.so$/.test(f.name) });
+    // The filter sees the declared uncompressed size before inflation, so a
+    // bomb entry is rejected without ever being decompressed.
+    const want = (f: UnzipFileInfo): boolean => /^lib\/[^/]+\/(libapp|libflutter)\.so$/.test(f.name) && f.originalSize <= MAX_LIB_BYTES;
+    const files = unzipSync(raw, { filter: want });
     const entries = Object.entries(files);
     const pick = (name: string): Buffer | null => {
       const hits = entries.filter(([p]) => p.endsWith(`/${name}.so`));
@@ -122,14 +136,13 @@ export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult
   // adjacent to sign/key identifiers inside the run stream.
   let prev = "";
   for (const s of strings) {
-    try {
-      // Bare hex32 with no sign-ish neighbour still matters (Dart symbol pools
-      // scatter identifier and value); mask constants (ff.. / 3f.. / 00..) are
-      // excluded. Tagged with the neighbour for triage.
-      if (/^[0-9a-f]{32}$/.test(s) && !/^(ff|3f|00|7f)/.test(s)) { push("key", s, `libapp:hex32@${prev.slice(0, 16)}`); }
-      else if (s.length >= 16 && s.length <= 64 && /^[A-Za-z0-9_.-]+$/.test(s) && /[A-Z]/.test(s) && /[0-9]/.test(s) && /[a-z]/.test(s)
-        && (prev === "interfaceKey" || prev === "imgKey" || prev === "signKey" || prev === "eventSignKey")) { push("key", s, `libapp:${prev}`); }
-    } finally { prev = s; }
+    // Bare hex32 with no sign-ish neighbour still matters (Dart symbol pools
+    // scatter identifier and value); mask constants (ff.. / 3f.. / 00..) are
+    // excluded. Tagged with the neighbour for triage.
+    if (/^[0-9a-f]{32}$/.test(s) && !/^(ff|3f|00|7f)/.test(s)) { push("key", s, `libapp:hex32@${prev.slice(0, 16)}`); }
+    else if (s.length >= 16 && s.length <= 64 && /^[A-Za-z0-9_.-]+$/.test(s) && /[A-Z]/.test(s) && /[0-9]/.test(s) && /[a-z]/.test(s)
+      && (prev === "interfaceKey" || prev === "imgKey" || prev === "signKey" || prev === "eventSignKey")) { push("key", s, `libapp:${prev}`); }
+    prev = s;
   }
 
   const counts: Record<string, number> = {};
@@ -138,13 +151,12 @@ export const analyzeFlutter = async (input: FlutterInput): Promise<FlutterResult
   let disasm: FlutterResult["disasm"];
   if (input.disassembler) {
     // External tool contract: TOOL <dir-with-libapp+libflutter> <outdir>
-    const { dirname, join } = await import("node:path");
-    const { mkdir, writeFile } = await import("node:fs/promises");
-    const libDir = join(input.outputRoot, "libs");
-    await mkdir(libDir, { recursive: true });
+    const { writeFile, mkdir } = await import("node:fs/promises");
+    const libDir = artifactPath(input.outputRoot, "libs");
+    await ensureDir(libDir);
     await writeFile(join(libDir, "libapp.so"), libapp);
     if (libflutter) await writeFile(join(libDir, "libflutter.so"), libflutter);
-    disasm = await runTool(input.disassembler, [libDir, join(input.outputRoot, "dart")]);
+    disasm = await runTool(input.disassembler, [libDir, artifactPath(input.outputRoot, "dart")]);
   }
 
   const body = JSON.stringify({ input: input.apkOrSo, libappBytes: libapp.length, dartVersion: ver?.[1] ?? ver?.[2], findings, counts, disasm }, null, 2);

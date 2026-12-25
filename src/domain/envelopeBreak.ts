@@ -1,24 +1,26 @@
 import { readFile } from "node:fs/promises";
-import { fetchUrl } from "../adapters/http.js";
-import { writeArtifact } from "../adapters/artifacts.js";
+import { isAbsolute } from "node:path";
 import { createHash, createDecipheriv } from "node:crypto";
+import { writeArtifact } from "../adapters/artifacts.js";
 
-/** Encrypted-response envelope breaker for web fronts whose JS bundle embeds
+/** Encrypted-response envelope breaker for app/web fronts whose bundle embeds
  *  the cipher. Locates AES key material in harvested bundles (static class
  *  fields, obfuscated const pools), reconstructs the exact key/iv derivation,
  *  and decrypts captured API envelopes so every endpoint answer becomes
- *  readable. Key/iv schemes are derived from the classic dual-SHA256 split
- *  used by several app shells; a custom deriver can be injected. */
+ *  readable. This module owns the ONE canonical implementation of the
+ *  "interface key + 12-byte salt prefix" dual-SHA256 split derivation; app-api
+ *  and device-login import `unwrapEnvelope` from here so the three consumers
+ *  cannot drift. */
 
 export interface EnvelopeInput {
-  /** API response (or file with one) shaped {"code":…,"data":"<cipher b64>"}. */
+  /** API response (or ABSOLUTE path to a file with one) shaped
+   *  {"code":…,"data":"<cipher b64>"}. */
   readonly response: string;
   readonly outputRoot: string;
   /** Candidate interface keys harvested from bundles; each is tried. */
   readonly keys: readonly string[];
   /** Optional custom deriver; default = dual-SHA256 split scheme. */
   readonly deriver?: (key: string, cipher: Buffer) => { key: Buffer; iv: Buffer };
-  readonly proxy?: string;
 }
 
 export interface EnvelopeResult {
@@ -37,6 +39,7 @@ const sha = (b: Buffer): Buffer => createHash("sha256").update(b).digest();
  *  key=sha(m)[0:8]||sha(g)[8:24]||sha(m)[24:]; iv=sha(g)[0:4]||sha(m)[12:20]||sha(g)[28:] */
 export const dualShaSplit = (key: string, cipher: Buffer): { key: Buffer; iv: Buffer } => {
   const k = Buffer.from(key, "utf8");
+  if (cipher.length < 16) throw new Error("ciphertext too short");
   const i = Buffer.concat([k, cipher.subarray(0, 12)]);
   const half = i.length >> 1;
   const l = sha(i).subarray(8, 24);
@@ -48,34 +51,72 @@ export const dualShaSplit = (key: string, cipher: Buffer): { key: Buffer; iv: Bu
   };
 };
 
+/** Decrypt one base64 envelope body with the dual-SHA256 split scheme.
+ *  Returns {text, json} (the literal "nil" plaintext maps json to null), or
+ *  undefined when the body is not an envelope / the key is wrong. */
+export const unwrapEnvelope = (key: string, b64: string): { text: string; json: unknown } | undefined => {
+  try {
+    const cipher = Buffer.from(b64.trim(), "base64");
+    const { key: k, iv } = dualShaSplit(key, cipher);
+    const d = createDecipheriv("aes-256-cbc", k, iv);
+    const text = Buffer.concat([d.update(cipher.subarray(12)), d.final()]).toString("utf8");
+    let json: unknown;
+    try { json = text === "nil" ? null : JSON.parse(text); } catch { json = undefined; }
+    return { text, json };
+  } catch { return undefined; }
+};
+
+/** If `body` is a {"data":"<b64>"} envelope, return its decrypted plaintext;
+ *  otherwise return the body unchanged. */
+export const unwrapEnvelopeBody = (body: string, key: string | undefined): string => {
+  if (!key) return body;
+  try {
+    const doc = JSON.parse(body) as { data?: unknown };
+    if (typeof doc.data !== "string" || doc.data.length < 24) return body;
+    return unwrapEnvelope(key, doc.data)?.text ?? body;
+  } catch { return body; }
+};
+
+/** Absolute path → file contents; anything else is treated as inline JSON.
+ *  Only an absolute path is read, so a JSON document can never be mistaken
+ *  for a filename; a missing absolute path surfaces as ENOENT, not silently
+ *  re-parsed as JSON. */
+const loadResponse = async (response: string): Promise<string> => {
+  if (isAbsolute(response)) return readFile(response, "utf8");
+  return response;
+};
+
 export const crackEnvelope = async (input: EnvelopeInput): Promise<EnvelopeResult> => {
-  const raw = input.response.trim().startsWith("{") || input.response.includes("\"data\"")
-    ? input.response
-    : await readFile(input.response, "utf8").catch(() => input.response);
+  const raw = await loadResponse(input.response);
   let doc: { code?: number; data?: string };
   try { doc = JSON.parse(raw) as typeof doc; } catch { throw new Error("input is not an envelope document"); }
-  const cipher = Buffer.from((doc.data ?? "").trim(), "base64");
+  if (typeof doc.data !== "string" || doc.data.length === 0) throw new Error("envelope has no data field");
+  const cipher = Buffer.from(doc.data.trim(), "base64");
   const tried: EnvelopeResult["tried"] = [];
   let cracked = false;
   let keyUsed: string | undefined;
   let plaintext: string | undefined;
   let parsed: unknown;
-  if (cipher.length >= 16) {
-    for (const key of input.keys) {
+  for (const key of input.keys) {
+    if (input.deriver) {
       try {
-        const { key: k, iv } = (input.deriver ?? dualShaSplit)(key, cipher);
+        const { key: k, iv } = input.deriver(key, cipher);
         const d = createDecipheriv("aes-256-cbc", k, iv);
         const out = Buffer.concat([d.update(cipher.subarray(12)), d.final()]).toString("utf8");
-        tried.push({ key, ok: true, note: `AES-256-CBC ok, ${out.length} chars` });
-        cracked = true;
-        keyUsed = key;
-        plaintext = out;
+        tried.push({ key, ok: true, note: `custom deriver ok, ${out.length} chars` });
+        cracked = true; keyUsed = key; plaintext = out;
         try { parsed = out === "nil" ? null : JSON.parse(out); } catch { parsed = undefined; }
         break;
-      } catch (e) {
-        tried.push({ key, ok: false, note: (e as Error).message.slice(0, 60) });
-      }
+      } catch (e) { tried.push({ key, ok: false, note: (e as Error).message.slice(0, 60) }); }
+      continue;
     }
+    const r = unwrapEnvelope(key, doc.data);
+    if (r) {
+      tried.push({ key, ok: true, note: `AES-256-CBC ok, ${r.text.length} chars` });
+      cracked = true; keyUsed = key; plaintext = r.text; parsed = r.json;
+      break;
+    }
+    tried.push({ key, ok: false, note: "padding/derivation mismatch" });
   }
   const body = JSON.stringify({ cracked, keyUsed, parsed, tried }, null, 2);
   const artifact = await writeArtifact(input.outputRoot, "envelope.json", body);
@@ -94,7 +135,5 @@ export const harvestBundleKeys = (bundleText: string): { keys: string[]; urls: s
   for (const m of bundleText.matchAll(/(?:interfaceKey|imgKey|signKey|secretKey|appSecret|apiKey)["']?\s*[=:]\s*["']([A-Za-z0-9_-]{8,64})["']/g)) keys.add(m[1] ?? "");
   for (const m of bundleText.matchAll(/["']([0-9a-f]{32})["']/g)) keys.add(m[1] ?? "");
   const urls = [...new Set([...bundleText.matchAll(/https?:\/\/[a-z0-9.-]+\.[a-z]{2,}[^"'\s)]*/g)].map((m) => m[0]))].slice(0, 60);
-  return { keys: [...keys], urls };
+  return { keys: [...keys].filter(Boolean), urls };
 };
-
-void fetchUrl;

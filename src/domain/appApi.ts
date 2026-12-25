@@ -1,13 +1,14 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { fetchUrl } from "../adapters/http.js";
 import { writeArtifact } from "../adapters/artifacts.js";
+import { unwrapEnvelope } from "./envelopeBreak.js";
 
 /** Mobile-app signed-request protocol: replay the exact header scheme a Flutter
  *  / native app uses once the scheme + key are known (from flutter-analyze or a
- *  packet capture). Signs every request (path-only or full canonical form),
- *  carries the session token, and decrypts the app's response envelope when the
- *  body-cipher key is supplied. This is the bridge from "reverse engineered the
- *  protocol" to "every app API callable from the CLI". */
+ *  packet capture). Signs every request (template form, or `JSON:` canonical
+ *  form), carries the session token, and decrypts the app's response envelope
+ *  when the body-cipher key is supplied. This is the bridge from "reverse
+ *  engineered the protocol" to "every app API callable from the CLI". */
 
 export interface AppApiInput {
   /** Request list, one per call. */
@@ -27,16 +28,20 @@ export interface AppApiCall {
     readonly header: string;
     readonly algo: "sha1" | "sha256";
     readonly key: string;
-    /** Message layout; placeholders {nonce} {path} {ts} {token} {ua}. */
+    /** Message layout. Two forms:
+     *   - `JSON:<field,…>` → JSON.stringify({nonce, path, timestamp, token,
+     *     userAgent}) with only the listed keys, in that order (e.g.
+     *     `JSON:nonce,path,timestamp,token,userAgent`).
+     *   - any other string → template with {nonce} {path} {ts} {token} {ua}. */
     readonly message: string;
-    /** Header value layout; same placeholders. */
+    /** Header value layout; same placeholders plus {sign}. */
     readonly headerValue: string;
   };
   readonly token?: string;
   readonly userAgent?: string;
   readonly extraHeaders?: Record<string, string>;
-  /** AES-256-CBC response envelope key (bridge-cipher). When set, `data`
-   *  fields are decrypted with the derived key/iv (dual-SHA256 split scheme). */
+  /** AES-256-CBC response envelope key (dual-SHA256 split). When set, `data`
+   *  fields are decrypted. */
   readonly bodyCipherKey?: string;
 }
 
@@ -47,6 +52,7 @@ export interface AppApiCallResult {
   readonly ms: number;
   readonly bodyPrefix: string;
   readonly decrypted?: unknown;
+  readonly decryptError?: string;
 }
 
 export interface AppApiResult {
@@ -54,27 +60,9 @@ export interface AppApiResult {
   readonly artifacts: { path: string; bytes: number }[];
 }
 
-import { createHash, createDecipheriv, randomUUID } from "node:crypto";
-
-/** Bridge cipher: k || nonce12 → halves → SHA256 mix → AES-256-CBC key/iv.
- *  Layout follows the common "interface key + 12-byte salt prefix" envelope. */
-const bridgeDecrypt = (key: string, b64: string): unknown => {
-  const k = Buffer.from(key, "utf8");
-  const n = Buffer.from(b64.trim(), "base64");
-  if (n.length < 16) throw new Error("ciphertext too short");
-  const sha = (b: Buffer): Buffer => createHash("sha256").update(b).digest();
-  const i = Buffer.concat([k, n.subarray(0, 12)]);
-  const half = i.length >> 1;
-  const l = sha(i).subarray(8, 24);
-  const m = Buffer.concat([l, i.subarray(0, half)]);
-  const g = Buffer.concat([i.subarray(half), l]);
-  const keyOut = Buffer.concat([sha(m).subarray(0, 8), sha(g).subarray(8, 24), sha(m).subarray(24)]);
-  const iv = Buffer.concat([sha(g).subarray(0, 4), sha(m).subarray(12, 20), sha(g).subarray(28)]);
-  const d = createDecipheriv("aes-256-cbc", keyOut, iv);
-  const out = Buffer.concat([d.update(n.subarray(12)), d.final()]);
-  const text = out.toString("utf8");
-  return text === "nil" ? null : JSON.parse(text);
-};
+const JSON_FORM = /^JSON:([A-Za-z]+(?:,[A-Za-z]+)*)$/;
+/** JSON-form field name → the placeholder variable that carries its value. */
+const JSON_FIELD_VAR: Record<string, "nonce" | "path" | "ts" | "token" | "ua"> = { nonce: "nonce", path: "path", timestamp: "ts", ts: "ts", token: "token", userAgent: "ua", ua: "ua" };
 
 export const callAppApi = async (input: AppApiInput): Promise<AppApiResult> => {
   const results: AppApiCallResult[] = [];
@@ -83,24 +71,32 @@ export const callAppApi = async (input: AppApiInput): Promise<AppApiResult> => {
     const ts = Math.floor(Date.now() / 1000);
     const nonce = randomUUID().replaceAll("-", "");
     const ua = call.userAgent ?? "okhttp/4.12.0";
-    const fill = (tpl: string): string => tpl
-      .replaceAll("{nonce}", nonce)
-      .replaceAll("{path}", u.pathname)
-      .replaceAll("{ts}", String(ts))
-      .replaceAll("{token}", call.token ?? "")
-      .replaceAll("{ua}", ua);
-    const msg = fill(call.scheme.message).replace(/^JSON:/, (m) => m); // JSON: prefix = stringify {..} form
-    const message = call.scheme.message.startsWith("JSON:")
-      ? JSON.stringify({ nonce, path: u.pathname, timestamp: ts, token: call.token ?? "", userAgent: ua })
-      : msg;
+    const vars: Record<string, string> = { nonce, path: u.pathname, ts: String(ts), token: call.token ?? "", ua };
+    const fill = (tpl: string): string => tpl.replace(/\{(nonce|path|ts|token|ua)\}/g, (m, k: string) => vars[k] ?? m);
+
+    const jf = JSON_FORM.exec(call.scheme.message);
+    let message: string;
+    if (jf) {
+      const obj: Record<string, string | number> = {};
+      for (const f of jf[1]!.split(",")) {
+        const v = JSON_FIELD_VAR[f];
+        if (!v) throw new Error(`JSON form: unknown field "${f}"`);
+        // Canonical key names as emitted by the app (timestamp, not ts; userAgent, not ua).
+        const out = f === "ts" ? "timestamp" : f === "ua" ? "userAgent" : f;
+        obj[out] = out === "timestamp" ? ts : (vars[v] ?? "");
+      }
+      message = JSON.stringify(obj);
+    } else {
+      message = fill(call.scheme.message);
+    }
     const signature = createHmac(call.scheme.algo, call.scheme.key).update(message).digest("hex");
     const headers: Record<string, string> = {
       ...(call.extraHeaders ?? {}),
       "user-agent": ua,
-      [call.scheme.header]: fill(call.scheme.headerValue).replace("{sign}", signature),
+      [call.scheme.header.toLowerCase()]: fill(call.scheme.headerValue).replaceAll("{sign}", signature),
     };
     if (call.token) headers.authorization = call.token;
-    if (call.body) headers["content-type"] = "application/json";
+    if (call.body) headers["content-type"] ??= "application/json";
     const t0 = Date.now();
     const r = await fetchUrl(call.url, {
       method: call.method ?? (call.body ? "POST" : "GET"),
@@ -110,13 +106,17 @@ export const callAppApi = async (input: AppApiInput): Promise<AppApiResult> => {
     });
     const ms = Date.now() - t0;
     let decrypted: unknown;
+    let decryptError: string | undefined;
     if (call.bodyCipherKey && r.status === 200) {
       try {
-        const doc = JSON.parse(r.body) as { code?: number; data?: string };
-        if (typeof doc.data === "string" && doc.data.length > 24) decrypted = bridgeDecrypt(call.bodyCipherKey, doc.data);
+        const doc = JSON.parse(r.body) as { data?: unknown };
+        if (typeof doc.data === "string" && doc.data.length > 24) {
+          const d = unwrapEnvelope(call.bodyCipherKey, doc.data);
+          if (d) decrypted = d.json; else decryptError = "envelope present but key rejected (padding mismatch)";
+        }
       } catch { /* not an envelope */ }
     }
-    results.push({ name: call.name, url: call.url, status: r.status, ms, bodyPrefix: r.body.slice(0, 200), decrypted });
+    results.push({ name: call.name, url: call.url, status: r.status, ms, bodyPrefix: r.body.slice(0, 200), decrypted, decryptError });
   }
   const body = JSON.stringify({ results }, null, 2);
   const artifact = await writeArtifact(input.outputRoot, "app_api.json", body);
