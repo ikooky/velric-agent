@@ -1,4 +1,4 @@
-import { tlsCertificate } from "../domain/tlsAudit.js";
+import { tlsCertificate } from "./tlsAudit.js";
 
 import { request, type FetchResult } from "../core/http.js";
 

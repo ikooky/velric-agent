@@ -3,7 +3,7 @@ import { command } from "../../cli/shared.js";
 export default command({ usage: "probe-params <params_merged.json> <outdir>", desc: "per-param differential probe (--max N)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const [mergedFile, dir] = positional as [string, string, ...string[]];
 
-const { probeParams } = await import("../../application/paramProbe.js");
+const { probeParams } = await import("../../domain/paramProbe.js");
 out(
   await probeParams({
     mergedFile,

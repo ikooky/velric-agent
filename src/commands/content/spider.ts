@@ -1,5 +1,5 @@
 import { command } from "../../cli/shared.js";
-import { spiderMpa } from "../../application/spider.js";
+import { spiderMpa } from "../../domain/spider.js";
 
 export default command({ usage: "spider <url> <outdir>", desc: "MPA crawl (--cookie/--max/--depth/--exclude)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const [base, dir] = positional as [string, string, ...string[]];

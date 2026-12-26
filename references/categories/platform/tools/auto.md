@@ -20,4 +20,4 @@ stages, reportPath, artifactCounts
 
 ## Handler
 
-`src/commands/platform/auto.ts` → `src/application/auto.ts`
+`src/commands/platform/auto.ts` → `src/strategies/auto.ts`

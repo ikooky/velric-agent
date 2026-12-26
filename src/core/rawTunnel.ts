@@ -1,10 +1,10 @@
 import net from "node:net";
 import tls, { type SecureVersion } from "node:tls";
 import type { Socket } from "node:net";
-import { executionSignal, executionRunId, recordReceipt } from "../core/execution.js";
+import { executionSignal, executionRunId, recordReceipt } from "./execution.js";
 import { createHash } from "node:crypto";
-import { principalHash } from "../core/credentials.js";
-import { getProxyPool, type ProxyPool } from "../core/proxyPool.js";
+import { principalHash } from "./credentials.js";
+import { getProxyPool, type ProxyPool } from "./proxyPool.js";
 
 export interface TunnelOptions {
   host: string; port: number; proxy?: string; proxyPool?: ProxyPool; secure?: boolean;

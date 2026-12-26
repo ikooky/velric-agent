@@ -1,5 +1,5 @@
 import { command } from "../../cli/shared.js";
-import { captureRuntime } from "../../application/runtime.js";
+import { captureRuntime } from "../../domain/runtime.js";
 import { DEFAULT_HOOK_CONFIG } from "../../domain/preload.js";
 
 export default command({ usage: "runtime <url> <outdir>", desc: "headless runtime capture (--chromium/--routes/--wait/--per-route/--api-pattern)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;

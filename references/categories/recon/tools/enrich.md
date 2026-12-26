@@ -22,4 +22,4 @@ assets, counts
 
 ## Handler
 
-`src/commands/recon/enrich.ts` → `src/application/enrich.ts`
+`src/commands/recon/enrich.ts` → `src/domain/enrich.ts`

@@ -2,7 +2,7 @@ import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { createHash } from "node:crypto";
 import { EvidenceStore } from "./graphs.js";
 import { withRootLock } from "../core/storage.js";
-import { writeOwnedManifest } from "../application/harvest.js";
+import { writeOwnedManifest } from "./harvest.js";
 
 /** Screenshot evidence collector: headless Chromium visits
  *  each URL, captures a PNG + page fingerprint (title / final URL / tech

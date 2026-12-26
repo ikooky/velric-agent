@@ -20,4 +20,4 @@ finalUrl, status, ok, contentType, title, server
 
 ## Handler
 
-`src/commands/recon/http-probe.ts` → `src/application/probe.ts`
+`src/commands/recon/http-probe.ts` → `src/domain/probe.ts`

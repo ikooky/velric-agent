@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { request, type FetchResult } from "../core/http.js";
 import { readJson, writeJson, withRootLock } from "../core/storage.js";
 import { withExecution } from "../core/execution.js";
-import { loadGraph, saveGraph } from "../application/graph.js";
+import { loadGraph, saveGraph } from "./graph.js";
 import { EvidenceStore } from "./graphs.js";
 import { bindEvidence, getBindings } from "./evidenceBinding.js";
 

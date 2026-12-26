@@ -1,14 +1,14 @@
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { enrichAssets } from "./enrich.js";
-import { harvestStatic } from "./harvest.js";
-import { spiderMpa } from "./spider.js";
-import { captureRuntime } from "./runtime.js";
-import { buildPermissionTree } from "./permTreeService.js";
-import { mergeParamSamples } from "./paramMerge.js";
-import { generateReport } from "./report.js";
-import { saveEvidence } from "./evidence.js";
-import { writeArtifact } from "./enrich.js";
+import { enrichAssets } from "../domain/enrich.js";
+import { harvestStatic } from "../domain/harvest.js";
+import { spiderMpa } from "../domain/spider.js";
+import { captureRuntime } from "../domain/runtime.js";
+import { buildPermissionTree } from "../domain/permTreeService.js";
+import { mergeParamSamples } from "../domain/paramMerge.js";
+import { generateReport } from "../domain/report.js";
+import { saveEvidence } from "../domain/evidence.js";
+import { writeArtifact } from "../domain/enrich.js";
 
 /**
  * Deterministic autonomous pipeline: stages run in dependency order against one
@@ -82,7 +82,7 @@ export const runAutoPipeline = async (input: AutoInput): Promise<AutoResult> => 
 
   // Checkpoint resume: stages already marked ok in checkpoint.json are skipped
   // (their artifacts are on disk). Wipe checkpoint.json for a fresh run.
-  const { readCheckpoint, writeStageDone } = await import("../application/checkpoint.js");
+  const { readCheckpoint, writeStageDone } = await import("./checkpoint.js");
   const cp = input.resume === false ? { stages: {} } : await readCheckpoint(root, input.seed);
   const done = (stage: string): boolean => cp.stages[stage]?.status === "ok";
   const mark = async (stage: string): Promise<void> => { await writeStageDone(root, stage, input.seed); };

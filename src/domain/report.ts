@@ -1,5 +1,5 @@
 import { writeArtifact } from "../core/artifacts.js";
-import { coerceProofKind, proofWording } from "../domain/proofKinds.js";
+import { coerceProofKind, proofWording } from "./proofKinds.js";
 import { createHash } from "node:crypto";
 
 /** Report input shape. */

@@ -1,8 +1,8 @@
 import { chromium } from "playwright-core";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { sameOrigin } from "../core/credentials.js";
-import { observeBrowserRequests } from "../application/runtime.js";
-import { writeOwnedManifest } from "../application/harvest.js";
+import { observeBrowserRequests } from "./runtime.js";
+import { writeOwnedManifest } from "./harvest.js";
 
 export interface LoginReplayInput {
   readonly baseUrl: string;

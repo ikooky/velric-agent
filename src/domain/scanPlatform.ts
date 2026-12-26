@@ -148,7 +148,7 @@ const runModule = async (mod: ModuleName, target: string, ctx: ModuleCtx): Promi
 
   if (mod === "web_crawler") {
     if (isDomain) return { detail: "skip: web_crawler needs a URL", assets };
-    const { spiderMpa } = await import("../application/spider.js");
+    const { spiderMpa } = await import("./spider.js");
     const r = await spiderMpa({ baseUrl: target, outputRoot: ctx.root, proxy, cookie });
     return { detail: `${r.crawled} pages / ${r.forms} forms / ${r.inlineApiUrls} inline apis`, assets };
   }

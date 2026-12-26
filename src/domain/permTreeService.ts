@@ -11,7 +11,7 @@ import {
   parseUserRouteAuth,
   type PermTreeHeuristics,
   type PermTreeNode,
-} from "../domain/permTree.js";
+} from "./permTree.js";
 export interface PermTreeInput {
   readonly jsDir: string;
   readonly outputRoot: string;

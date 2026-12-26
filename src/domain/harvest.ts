@@ -7,8 +7,8 @@ import { readJson, withRootLock, writeJson } from "../core/storage.js";
 
 import { request, type FetchResult } from "../core/http.js";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
-import { chunkUrls, originOf } from "../domain/chunks.js";
-import { classifyPaths, extractPathLiterals, extractRoutes } from "../domain/endpoints.js";
+import { chunkUrls, originOf } from "./chunks.js";
+import { classifyPaths, extractPathLiterals, extractRoutes } from "./endpoints.js";
 
 /** Bounded-concurrency map pool. */
 const pooled = async <T>(
@@ -213,7 +213,7 @@ export const harvestStatic = async (
 
   // Secret scan over the harvested JS corpus — pure local regex, zero cost.
   const corpus = await Promise.all([...have.values()].map(async path => ({ path: basename(path), text: await readFile(path, "utf8") })));
-  const { scanSecrets } = await import("../domain/secrets.js");
+  const { scanSecrets } = await import("./secrets.js");
   const secretHits = scanSecrets(corpus);
   artifacts.push(await writeArtifact(root, "secrets.txt", secretHits.map(h => `${h.name}\t${h.file}\t${h.match}`).join("\n")));
   await ownCorpus(root, "harvest-static", base, [...have.values()]);

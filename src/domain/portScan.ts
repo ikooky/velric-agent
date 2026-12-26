@@ -1,4 +1,4 @@
-import { openTunnel } from "../adapters/rawTunnel.js";
+import { openTunnel } from "../core/rawTunnel.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { executionSignal } from "../core/execution.js";
 

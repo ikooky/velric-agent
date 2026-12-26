@@ -1,7 +1,7 @@
 import { request, type FetchResult } from "../core/http.js";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { join } from "node:path";
-import { parseMpaPage } from "../domain/mpa.js";
+import { parseMpaPage } from "./mpa.js";
 import { ownCorpus, writeOwnedManifest } from "./harvest.js";
 import { SessionJar, sameOrigin } from "../core/credentials.js";
 import { createHash } from "node:crypto";

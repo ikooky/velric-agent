@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { writeArtifact } from "../core/artifacts.js";
-import { mergeParams, type ParamSample } from "../domain/params.js";
+import { mergeParams, type ParamSample } from "./params.js";
 
 export interface ParamMergeInput {
   readonly samplesFile: string;

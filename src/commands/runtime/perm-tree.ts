@@ -1,5 +1,5 @@
 import { command } from "../../cli/shared.js";
-import { buildPermissionTree } from "../../application/permTreeService.js";
+import { buildPermissionTree } from "../../domain/permTreeService.js";
 
 export default command({ usage: "perm-tree <jsdir> <outdir>", desc: "permission tree rebuild (--role NAME)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const [jsDir, dir] = positional as [string, string, ...string[]];

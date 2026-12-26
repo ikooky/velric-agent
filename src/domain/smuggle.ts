@@ -1,4 +1,4 @@
-import { rawHttpExchange, type RawHttpResult } from "../adapters/rawTunnel.js";
+import { rawHttpExchange, type RawHttpResult } from "../core/rawTunnel.js";
 import { writeJson } from "../core/artifacts.js";
 import { softBaseline } from "../core/baseline.js";
 import { judge, type Response, type Verdict } from "../core/verdict.js";

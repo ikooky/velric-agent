@@ -1,4 +1,4 @@
-import { resolveWith } from "../domain/dnsResolve.js";
+import { resolveWith } from "./dnsResolve.js";
 export interface DnsAnswer { readonly type: "A" | "AAAA" | "CNAME"; readonly value: string }
 export interface DnsResult { readonly host: string; readonly answers: DnsAnswer[]; readonly error?: string }
 export const resolveHost = async (host: string, resolvers?: readonly string[]): Promise<DnsResult> => {

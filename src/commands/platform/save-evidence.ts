@@ -4,7 +4,7 @@ export default command({ usage: "save-evidence <items.json> <outdir>", desc: "co
 const [inFile, dir] = positional as [string, string, ...string[]];
 
 const { readFile } = await import("node:fs/promises");
-const { saveEvidence } = await import("../../application/evidence.js");
+const { saveEvidence } = await import("../../domain/evidence.js");
 const items = JSON.parse(await readFile(inFile, "utf8")) as {
   source: string; label?: string; content: string;
 }[];

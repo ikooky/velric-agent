@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { readBlob, readJson, safePath, withRootLock, writeJson } from "../core/storage.js";
-import { EvidenceStore } from "../domain/graphs.js";
+import { EvidenceStore } from "./graphs.js";
 
 export interface EvidenceItem { readonly source: string; readonly label?: string; readonly content: string }
 export interface EvidenceInput { readonly outputRoot: string; readonly items: EvidenceItem[] }

@@ -4,7 +4,7 @@ export default command({ usage: "hunt-record <outdir> --record[-file] F", desc: 
 const dir = positional[0];
 const rec = await jobj<Record<string, unknown>>(flags, "record");
 if (!dir || !rec) { console.error("usage: velric-agent hunt-record <outdir> --record[-file] F"); return 2; }
-const { huntRecord } = await import("../../application/huntDriver.js");
+const { huntRecord } = await import("../../strategies/huntDriver.js");
 const r = await huntRecord({ outputRoot: dir, ...rec } as never);
 out({ accepted: r.accepted, dropped: r.dropped, dropReasons: r.dropReasons, goalsMet: r.graph.goals.filter((x) => x.met).length, goalsTotal: r.graph.goals.length, facts: r.graph.facts.length, findings: r.graph.findings.length, assets: r.graph.assets.length });
 return 0;

@@ -20,4 +20,4 @@ host, answers, error
 
 ## Handler
 
-`src/commands/recon/dns-resolve.ts` → `src/application/dns.ts`
+`src/commands/recon/dns-resolve.ts` → `src/domain/dns.ts`

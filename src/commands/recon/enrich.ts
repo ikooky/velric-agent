@@ -4,7 +4,7 @@ export default command({ usage: "enrich <seed...> --out DIR", desc: "asset graph
 const seeds = positional.filter((p) => !p.startsWith("-"));
 const dir = typeof flags.out === "string" ? flags.out : undefined;
 if (seeds.length === 0 || !dir) { console.error("usage: velric-agent enrich <seed...> --out DIR"); return 2; }
-const { enrichAssets } = await import("../../application/enrich.js");
+const { enrichAssets } = await import("../../domain/enrich.js");
 out(
   await enrichAssets({
     seeds,

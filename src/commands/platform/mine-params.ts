@@ -7,7 +7,7 @@ const url = typeof flags.url === "string" ? flags.url : undefined;
 if (!dir || (!mergedFile && !url)) { console.error("usage: velric-agent mine-params <outdir> (--url URL | --remove-diff --merged F --base URL)"); return 2; }
 if (flags["remove-diff"] === true) {
   if (!mergedFile) { console.error("--remove-diff requires --merged"); return 2; }
-  const { probeParams } = await import("../../application/paramProbe.js");
+  const { probeParams } = await import("../../domain/paramProbe.js");
   out(await probeParams({ mergedFile, outputRoot: dir, baseUrl: typeof flags.base === "string" ? flags.base : undefined, cookie: typeof flags.cookie === "string" ? flags.cookie : undefined, proxy: await resolveProxy(flags), timeoutMs: num(flags.timeout), maxEndpoints: num(flags["max-endpoints"]) }));
   return 0;
 }

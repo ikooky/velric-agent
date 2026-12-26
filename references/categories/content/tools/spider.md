@@ -20,4 +20,4 @@ crawled, forms, inlineApiUrls, links, scriptsDownloaded
 
 ## Handler
 
-`src/commands/content/spider.ts` → `src/application/spider.ts`
+`src/commands/content/spider.ts` → `src/domain/spider.ts`

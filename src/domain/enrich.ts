@@ -1,4 +1,4 @@
-import { PUBLIC_MULTI_SUFFIX } from "../domain/graphs.js";
+import { PUBLIC_MULTI_SUFFIX } from "./graphs.js";
 import { promises as dns } from "node:dns";
 import { join } from "node:path";
 import { httpProbe } from "./probe.js";
@@ -152,7 +152,7 @@ export const enrichAssets = async (input: EnrichInput): Promise<EnrichResult> =>
   }
   // Dual-graph write-back: every enriched asset also lands in the shared
   // asset graph so the store stays the single truth.
-  const { AssetStore } = await import("../domain/graphs.js");
+  const { AssetStore } = await import("./graphs.js");
   const assetStore = new AssetStore(input.outputRoot);
   await assetStore.load();
   for (const a of assets.values()) {

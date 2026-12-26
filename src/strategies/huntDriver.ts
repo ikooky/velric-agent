@@ -18,7 +18,7 @@ import { bindEvidence } from "../domain/evidenceBinding.js";
 import {
   loadGraph, saveGraph, graphOverview,
   type Graph, type Intent,
-} from "./graph.js";
+} from "../domain/graph.js";
 
 export interface HuntBeginInput {
   readonly goal: string;

@@ -1,6 +1,6 @@
 import type { SecureVersion, TLSSocket, PeerCertificate } from "node:tls";
 import { createHash } from "node:crypto";
-import { openTunnel, type TunnelOptions } from "../adapters/rawTunnel.js";
+import { openTunnel, type TunnelOptions } from "../core/rawTunnel.js";
 import { executionRunId, recordReceipt } from "../core/execution.js";
 export interface TlsAudit {
   readonly negotiated: { protocol: string; cipher: string } | null;

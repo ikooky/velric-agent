@@ -20,4 +20,4 @@ goal, runId, version, driverPlaybook, next, budget
 
 ## Handler
 
-`src/commands/platform/hunt-begin.ts` → `src/application/huntDriver.ts`
+`src/commands/platform/hunt-begin.ts` → `src/strategies/huntDriver.ts`

@@ -3,7 +3,7 @@ import { command } from "../../cli/shared.js";
 export default command({ usage: "auto <seed> <outdir>", desc: "deterministic pipeline (checkpoint resume, --fresh)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const [seed, dir] = positional as [string, string, ...string[]];
 
-const { runAutoPipeline } = await import("../../application/auto.js");
+const { runAutoPipeline } = await import("../../strategies/auto.js");
 out(
   await runAutoPipeline({
     seed,

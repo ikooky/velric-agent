@@ -9,7 +9,7 @@ import {
   DEFAULT_HOOK_CONFIG,
   buildPreloadScript,
   type HookConfig,
-} from "../domain/preload.js";
+} from "./preload.js";
 
 export interface BrowserRequestObservation {
   requestId: number; method: string; url: string; documentUrl: string;

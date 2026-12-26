@@ -20,4 +20,4 @@ shell, routesVisited, uniqueCalls, perRoute, details, wsEndpoints
 
 ## Handler
 
-`src/commands/runtime/runtime.ts` → `src/application/runtime.ts` → `src/domain/preload.ts`
+`src/commands/runtime/runtime.ts` → `src/domain/runtime.ts` → `src/domain/preload.ts`

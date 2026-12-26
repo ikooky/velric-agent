@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Agent, ProxyAgent, Socks5ProxyAgent, fetch as undiciFetch, request as undiciRequest, getGlobalDispatcher, type Dispatcher } from "undici";
-import { acquire } from "../core/rateLimit.js";
-import { getProxyPool, setProxyPool, type ProxyPool } from "../core/proxyPool.js";
+import { acquire } from "./rateLimit.js";
+import { getProxyPool, setProxyPool, type ProxyPool } from "./proxyPool.js";
 import { executionRunId, executionSignal, recordReceipt } from "./execution.js";
 import { principalHash, credentialScope, credentialHeaders, SessionJar } from "./credentials.js";
 

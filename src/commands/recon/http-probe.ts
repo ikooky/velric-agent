@@ -1,5 +1,5 @@
 import { command } from "../../cli/shared.js";
-import { httpProbe } from "../../application/probe.js";
+import { httpProbe } from "../../domain/probe.js";
 
 export default command({ usage: "http-probe <url>", desc: "probe one URL (status/title/hash)", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const url = positional[0];

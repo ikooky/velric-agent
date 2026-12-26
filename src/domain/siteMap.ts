@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
-import { writeOwnedManifest } from "../application/harvest.js";
+import { writeOwnedManifest } from "./harvest.js";
 
 /** Structured site map (api-recon Phase 5 deliverable): one JSON artifact
  *  aggregating routes, APIs, params, feature trigger points, and honest

@@ -6,6 +6,21 @@
 
 一个 skill。仓库根 = skill 根：`SKILL.md` 是入口，`references/` 是方法论，`src/` 是它的脚本。没有单独的"skill 包"目录——不要把 `SKILL.md` 挪进子目录，也不要在 README 里复制命令表。
 
+## 目录与依赖方向
+
+```
+src/core/         基础：http / verdict(judge, classifyResponse) / baseline / signing / artifacts / storage / ledger / rawTunnel
+src/strategies/   可复用循环：differential（变体差分）/ discovery（候选探测）/ authzMatrix（端点×角色）/ credential（逐 pair）
+                  + 编排：auto / batch / huntDriver / runDiff / checkpoint
+src/domain/       每条命令独有的探测逻辑（一个命令一个模块；被别的模块复用的解析器也在这里）
+src/commands/     每条命令一个文件 ≤60 行：usage / desc / 参数拼装 / 输出形状 / exit code
+src/cli/          registry（扫 commands/）/ command() / meta（playbooks、outputs、exitNote）/ dispatch
+```
+
+依赖只许向下：commands → domain → strategies → core。domain 不 import commands；core 不 import 任何上层。
+
+为什么 domain 还在：判定只有一份（judge）、循环只有四份（strategies）之后，剩下的 domain 文件不是重复骨架，是每条命令自己的探测逻辑——它必须住在某处。塞进 4 个 strategies 文件会让它们变成几千行的杂物间，塞进 commands 会破 ≤60 行。
+
 ## 无状态契约
 
 每条命令：读参数 → 打目标 → stdout 一份 JSON + `<outdir>/` 落产物。**不写任何跨命令的状态文件**。原因：命令之间互读产物（`gates_report.json` / `permissions_tree.json` / `traffic.ndjson`）是显式的路径传递，宿主 agent 知道每条数据从哪来到哪去；一旦有隐式状态（profile / 上次结果缓存），结论就不可复现，重跑和审计都做不到。

@@ -3,7 +3,7 @@ import { command } from "../../cli/shared.js";
 export default command({ usage: "extract-routes <jsdir> <outdir>", desc: "routes from JS corpus", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const [jsDir, dir] = positional as [string, string, ...string[]];
 
-const { readJsCorpus } = await import("../../application/harvest.js");
+const { readJsCorpus } = await import("../../domain/harvest.js");
 const { writeArtifact } = await import("../../core/artifacts.js");
 const { classifyPaths, extractPathLiterals, extractRoutes } = await import(
   "../../domain/endpoints.js"

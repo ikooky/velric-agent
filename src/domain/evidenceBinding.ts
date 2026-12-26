@@ -1,6 +1,6 @@
 import { dirname, basename } from "node:path";
 import { readJson, writeJson, writeBytes, withRootLock } from "../core/storage.js";
-import { loadGraph, saveGraph } from "../application/graph.js";
+import { loadGraph, saveGraph } from "./graph.js";
 import { EvidenceStore } from "./graphs.js";
 
 /** Finding↔evidence binding lifecycle (velric 漏洞流量证据.md, deterministic

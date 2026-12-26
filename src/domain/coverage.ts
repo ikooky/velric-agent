@@ -1,8 +1,8 @@
 import { chromium, type Page, type Locator } from "playwright-core";
 import { ensureDir, writeArtifact } from "../core/artifacts.js";
 import { DEFAULT_HOOK_CONFIG, buildPreloadScript, type HookConfig } from "./preload.js";
-import { observeBrowserRequests, type BrowserRequestObservation } from "../application/runtime.js";
-import { mergeBrowserSamples, writeOwnedManifest } from "../application/harvest.js";
+import { observeBrowserRequests, type BrowserRequestObservation } from "./runtime.js";
+import { mergeBrowserSamples, writeOwnedManifest } from "./harvest.js";
 import { sameOrigin } from "../core/credentials.js";
 
 export interface CoverageInput {

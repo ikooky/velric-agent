@@ -1,5 +1,5 @@
 import { command } from "../../cli/shared.js";
-import { harvestStatic } from "../../application/harvest.js";
+import { harvestStatic } from "../../domain/harvest.js";
 
 export default command({ usage: "harvest <url> <outdir>", desc: "static SPA bundle harvest", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const [base, dir] = positional as [string, string, ...string[]];

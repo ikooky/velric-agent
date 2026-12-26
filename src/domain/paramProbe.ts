@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { writeArtifact } from "../core/artifacts.js";
-import { paramRequestSample, type MergedEndpoint, type ParamSample } from "../domain/params.js";
-import { parameterSlots, prepareParameterRequest, removeParameter, type ParameterRequest } from "../domain/parameterModel.js";
-import { sendParameterRequest, stableResponses, successfulResponse, completeResponse, responseFingerprint } from "../domain/parameterVerification.js";
+import { paramRequestSample, type MergedEndpoint, type ParamSample } from "./params.js";
+import { parameterSlots, prepareParameterRequest, removeParameter, type ParameterRequest } from "./parameterModel.js";
+import { sendParameterRequest, stableResponses, successfulResponse, completeResponse, responseFingerprint } from "./parameterVerification.js";
 import { type RoleOverride } from "../core/credentials.js";
 
 export interface ParamProbeInput {
