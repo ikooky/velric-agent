@@ -1,10 +1,12 @@
 import { command, UsageError } from "../../cli/shared.js";
 
-export default command({ usage: "evidence-bind <dir> <action>", desc: "evidence binding lifecycle", run: async (ctx) => {    const { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy } = ctx;
+export default command({ usage: "evidence-bind <dir> <action>", desc: "evidence binding lifecycle", run: async (ctx) => {    const { positional, flags, out, jarr, jobj, jarrObj, resolveProxy } = ctx;
 const [dir, action] = positional as [string, string, ...string[]];
 const USAGE = "evidence-bind <dir> <action> <findingId> <version|zipPath> <bindingId|refs|order>";
-// a missing version is 0 (the domain's "fresh" value); a non-numeric one is a usage error, never NaN
-const ver = (i: number): number => { const raw = positional[i]; if (raw === undefined) return 0; const n = num(raw); if (n === undefined) throw new UsageError(USAGE, `${JSON.stringify(raw)} is not a version number`); return n; };
+// a missing version is 0 (the domain's "fresh" value); anything but plain decimal digits ("abc", "",
+// "1.5", "-1", "0x10") is a usage error — the domain compares versions with === and Number() would
+// happily read "0x10" as 16
+const ver = (i: number): number => { const raw = positional[i]; if (raw === undefined) return 0; if (!/^\d{1,15}$/.test(raw)) throw new UsageError(USAGE, `${JSON.stringify(raw)} is not a version number`); return Number(raw); };
 
 const mod = await import("../../domain/evidenceBinding.js");
 if (action === "get") { out(await mod.getBindings(dir, positional[2] ?? "")); return 0; }

@@ -198,6 +198,10 @@ describe("oneOf", () => {
     expect((await runCommand("evidence-bind", [out, "update", "f1", "b1", "abc"])).code).toBe(2);
     expect((await runCommand("evidence-bind", [out, "unbind", "f1", "b1", "1x"])).code).toBe(2);
     expect((await runCommand("evidence-bind", [out, "bind", "f1", "abc", "[]"])).code).toBe(2);
+    // a version must be a non-negative integer: "", "1.5", "-1", "0x10" are usage errors, not domain lookups
+    for (const v of ["", "1.5", "-1", "0x10"]) expect((await runCommand("evidence-bind", [out, "update", "f1", "b1", v])).code, v).toBe(2);
+    // a valid version DOES reach the domain (dispatch lets the domain error propagate; runCli maps it to exit 1)
+    await expect(runCommand("evidence-bind", [out, "update", "f1", "b1", "7"])).rejects.toThrow(/finding not bound/);
     rmOut(out);
   });
 });
