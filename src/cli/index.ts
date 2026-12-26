@@ -1,5 +1,5 @@
 import { commandIndex, loadGroups, usageText } from "./registry.js";
-import { parseArgs, num, jarr, jobj, jarrObj, resolveProxy, poolState, type Ctx } from "./shared.js";
+import { parseArgs, num, jarr, jobj, jarrObj, resolveProxy, poolState, type Ctx, oneOf } from "./shared.js";
 
 /** Dispatch one parsed command via the registry; returns the process exit code. */
 export const dispatch = async (command: string, positional: readonly string[], flags: Record<string, string | boolean>, out: (v: unknown) => void): Promise<number> => {
@@ -13,7 +13,7 @@ export const dispatch = async (command: string, positional: readonly string[], f
     console.log(usageText(await loadGroups()));
     return 2;
   }
-  const ctx: Ctx = { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy, poolState };
+  const ctx: Ctx = { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy, oneOf, poolState };
   return handler(ctx);
 };
 

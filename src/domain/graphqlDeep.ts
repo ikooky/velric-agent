@@ -68,6 +68,7 @@ export const probeGraphqlDeep = async (input: GraphqlDeepInput): Promise<Graphql
   if (data !== null) {
     introspected = true;
     try {
+      // introspection JSON from the wire; buildClientSchema's declared input is stricter than the type guard proves.
       const schema = buildClientSchema(data as never);
       sdl = printSchema(schema);
       const ast = parse(sdl);

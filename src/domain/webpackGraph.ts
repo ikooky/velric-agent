@@ -32,6 +32,7 @@ export const buildWebpackGraph = (input: WebpackGraphInput): WebpackGraphResult 
   const parsed = parseJavaScript(input.source);
   if (!parsed) return empty("parse-failed");
   let manager: eslintScope.ScopeManager;
+  // acorn's ast and eslint-scope's expected node types disagree by declaration; the runtime shape is compatible.
   try { manager = eslintScope.analyze(parsed.ast as never, { ecmaVersion: 2026, sourceType: parsed.sourceType } as never); }
   catch { return empty("scope-analysis-failed"); }
   const parents = new Map<ESTree.Node, ESTree.Node | null>();

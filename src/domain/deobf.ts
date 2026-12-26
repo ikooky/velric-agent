@@ -42,6 +42,7 @@ export const deobfuscateSource = (source: string): TransformResult => {
   });
   if (dynamic) return unchanged("dynamic-scope");
   let manager: eslintScope.ScopeManager;
+  // acorn's ast and eslint-scope's expected node types disagree by declaration; the runtime shape is compatible.
   try { manager = eslintScope.analyze(parsed.ast as never, { ecmaVersion: 2026, sourceType: parsed.sourceType } as never); }
   catch { return unchanged("scope-analysis-failed"); }
   const bindings = new Map<number, eslintScope.Variable>();

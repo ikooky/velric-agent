@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readJson, writeJson, safePath, withRootLock as withLock } from "../core/storage.js";
 import { withExecution } from "../core/execution.js";
 import { join } from "node:path";
-import { AssetStore, type AssetNode } from "./graphs.js";
+import { AssetStore, type AssetNode, type AssetType } from "./graphs.js";
 
 /** Native scan platform (fully in-process,
  *  zero external service / zero credentials). Deterministic orchestration
@@ -100,9 +100,10 @@ interface ModuleCtx {
 
 /** Run one module against one target. Returns a short detail line and the
  *  assets to upsert (taskTag applied by the caller). */
-const runModule = async (mod: ModuleName, target: string, ctx: ModuleCtx): Promise<{ detail: string; assets: { type: string; value: string; parent?: string; meta?: Record<string, unknown> }[] }> => {
+type FoundAsset = { type: AssetType; value: string; parent?: string; meta?: Record<string, unknown> };
+const runModule = async (mod: ModuleName, target: string, ctx: ModuleCtx): Promise<{ detail: string; assets: FoundAsset[] }> => {
   const { timeoutMs = PROXY_TIMEOUT_DEFAULTS.timeoutMs, proxy, cookie } = ctx;
-  const assets: { type: string; value: string; parent?: string; meta?: Record<string, unknown> }[] = [];
+  const assets: FoundAsset[] = [];
   const isDomain = !/^https?:\/\//.test(target);
 
   if (mod === "subdomain_scan") {
@@ -293,7 +294,7 @@ export const runTask = async (root:string,input:{
       assertActive();
       const snapshot=await withLock(root,async()=>{
         const st=await load(root),task=own(st),assets=new AssetStore(root);await assets.load();
-        for(const asset of result.assets)assets.upsert({type:asset.type as never,value:asset.value,parent:asset.parent,taskTag:`task:${task.id}`,meta:asset.meta});
+        for(const asset of result.assets)assets.upsert({type:asset.type,value:asset.value,parent:asset.parent,taskTag:`task:${task.id}`,meta:asset.meta});
         if(result.assets.length)await assets.save();
         task.checkpoint!.completed[key]={module,target,status,detail:result.detail};summarize(task);refresh(task);await persist(root,st);return task;
       });

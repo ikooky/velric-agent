@@ -71,6 +71,7 @@ export const renameIdentifiers = (source: string, options: { sourceType?: "scrip
   });
   if (dynamic) return unchanged("dynamic-scope-eval-or-with");
   let manager: eslintScope.ScopeManager;
+  // acorn's ast and eslint-scope's expected node types disagree by declaration; the runtime shape is compatible.
   try { manager = eslintScope.analyze(parsed.ast as never, { ecmaVersion: 2026, sourceType: parsed.sourceType } as never); }
   catch { return unchanged("scope-analysis-failed"); }
 

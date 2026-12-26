@@ -1,3 +1,4 @@
+import { UsageError } from "../core/result.js";
 import type { ProxyPool } from "../core/proxyPool.js";
 
 /** Shared CLI context handed to every command handler. */
@@ -10,6 +11,7 @@ export interface Ctx {
   readonly jobj: <T>(flags: Record<string, string | boolean | undefined>, key: string) => Promise<T | undefined>;
   readonly jarrObj: <T>(flags: Record<string, string | boolean | undefined>, key: string) => Promise<T[] | undefined>;
   readonly resolveProxy: (flags: Record<string, string | boolean | undefined>) => Promise<string | undefined>;
+  readonly oneOf: <const T extends readonly string[]>(usage: string, allowed: T, v: string | undefined) => T[number];
   readonly poolState: { pool?: ProxyPool };
 }
 
@@ -17,6 +19,16 @@ export const num = (v: string | boolean | undefined): number | undefined => {
   if (typeof v !== "string" || v.trim() === "") return undefined;
   const n = Number(v);
   return Number.isFinite(n) ? n : undefined; // NaN flags silently corrupt timeouts/slices
+};
+
+/** Re-exported so command files import one symbol from the CLI layer; the class lives in core/result.js. */
+export { UsageError };
+
+/** Narrow a CLI string to one of the allowed literals. An unknown value raises UsageError — never a
+ *  silent cast into a domain union, and never process.exit (it would skip lock release in `finally`). */
+export const oneOf = <const T extends readonly string[]>(usage: string, allowed: T, v: string | undefined): T[number] => {
+  if (v !== undefined && (allowed as readonly string[]).includes(v)) return v as T[number];
+  throw new UsageError(usage, `${JSON.stringify(v)} is not one of: ${allowed.join(" | ")}`);
 };
 
 /** Comma-separated flag → string[] (e.g. --urls a,b,c). */
@@ -129,7 +141,12 @@ export const command = (spec: CommandSpec): CommandHandler => {
       console.error(`usage: velric-agent ${spec.usage}`);
       return 2;
     }
-    return spec.run(ctx);
+    try { return await spec.run(ctx); }
+    catch (e) {
+      // Usage errors (oneOf, parse rejections) are exit 2 with the usage line; everything else propagates to runCli.
+      if (e instanceof UsageError) { console.error(`usage: velric-agent ${e.usage}`); console.error(`  ${e.message}`); return 2; }
+      throw e;
+    }
   };
   handler.spec = spec;
   return handler;

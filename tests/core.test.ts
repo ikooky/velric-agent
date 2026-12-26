@@ -1,6 +1,8 @@
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import http from "node:http";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { oneOf } from "../src/cli/shared.js";
+import { runCommand, tmpOut, rmOut } from "./helpers.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request, type FetchResult } from "../src/core/http.js";
@@ -169,5 +171,33 @@ describe("command metadata", () => {
     const { loadGroups } = await import("../src/cli/registry.js");
     const GROUPS = await loadGroups();
     for (const g of GROUPS) { expect(g.goldenPath.length, g.id).toBeGreaterThanOrEqual(1); expect(g.goldenPath.length).toBeLessThanOrEqual(6); for (const r of g.goldenPath) expect(r).toHaveLength(3); }
+  });
+});
+
+// cli/shared oneOf: a CLI string narrowed to a literal union — unknown values are usage errors (exit 2),
+// never a silent cast into a domain union.
+describe("oneOf", () => {
+  const capture = async (fn: () => unknown): Promise<{ ret: unknown; usage?: string; message: string }> => {
+    try { return { ret: fn(), message: "" }; }
+    catch (e) { const u = e as { usage?: string; message: string }; return { ret: undefined, usage: u.usage, message: u.message }; }
+  };
+  it("passes a known literal through and rejects an unknown one with exit 2 + usage", async () => {
+    const ok = await capture(() => oneOf("x <a>", ["csv", "json"], "json"));
+    expect(ok.ret).toBe("json");
+    const bad = await capture(() => oneOf("x <a>", ["csv", "json"], "xml"));
+    expect(bad.usage).toBe("x <a>"); expect(bad.message).toBe('"xml" is not one of: csv | json');
+    const missing = await capture(() => oneOf("x <a>", ["csv", "json"], undefined));
+    expect(missing.usage).toBe("x <a>");
+  });
+  it("is what export-findings / asset-graph use: a bad literal no longer reaches the domain", async () => {
+    const out = await tmpOut("oneof");
+    expect((await runCommand("export-findings", ["/nonexistent", out, "xml"])).code).toBe(2);
+    expect((await runCommand("asset-graph", [out, "query", "bogus"])).code).toBe(2);
+    expect((await runCommand("asset-graph", [out, "upsert", "bogus", "v"])).code).toBe(2);
+    // evidence-bind: a non-numeric version is a usage error, not a NaN that reaches the domain as a "version conflict"
+    expect((await runCommand("evidence-bind", [out, "update", "f1", "b1", "abc"])).code).toBe(2);
+    expect((await runCommand("evidence-bind", [out, "unbind", "f1", "b1", "1x"])).code).toBe(2);
+    expect((await runCommand("evidence-bind", [out, "bind", "f1", "abc", "[]"])).code).toBe(2);
+    rmOut(out);
   });
 });

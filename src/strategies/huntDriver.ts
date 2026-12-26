@@ -12,6 +12,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { readJson, writeJson, withRootLock, putBlob } from "../core/storage.js";
+import { UsageError } from "../core/result.js";
 import { join } from "node:path";
 import { EvidenceStore } from "../domain/graphs.js";
 import { bindEvidence } from "../domain/evidenceBinding.js";
@@ -180,6 +181,12 @@ export const huntBegin = async (input: HuntBeginInput) => withRootLock(input.out
 
 export const huntRecord = async (input: HuntRecordInput): Promise<{ graph: Graph; accepted: number; dropped: number; dropReasons: string[]; budgetExceeded?: string }> => withRootLock(input.outputRoot, async () => {
   const root = input.outputRoot;
+  // The record comes from a host-written JSON file: a list field that is not a list is a malformed
+  // record, rejected before any for-of iterates a string character by character.
+  for (const k of ["goals", "goalsMet", "intents", "facts", "findings", "assets"] as const) {
+    const v: unknown = input[k];
+    if (v !== undefined && !Array.isArray(v)) throw new UsageError("hunt-record <outdir> --record[-file] F", `record field '${k}' must be an array, got ${typeof v}`);
+  }
   const g = await loadGraph(root);
   if (input.runId && input.runId !== g.runId) throw new Error("runId mismatch");
   if (input.expectedVersion != null && input.expectedVersion !== (g.version ?? 0)) throw Object.assign(new Error("graph version conflict"),{code:"version_conflict"});

@@ -27,3 +27,11 @@ export const toolError = (
   extras: { details?: Record<string, JsonValue>; remediation?: string } = {},
 ): ToolError => ({ code, message, ...extras });
 
+
+/** A caller-side argument error (bad literal, malformed record). The CLI layer renders it as the
+ *  usage line + exit 2; libraries below the CLI throw it instead of process.exit so `finally`
+ *  blocks (root locks) still run. */
+export class UsageError extends Error {
+  readonly usage: string;
+  constructor(usage: string, message: string) { super(message); this.name = "UsageError"; this.usage = usage; }
+}
