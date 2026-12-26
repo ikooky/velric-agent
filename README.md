@@ -75,4 +75,4 @@ velric-agent help
 
 ## License
 
-MIT
+[MITNC-1.1](https://github.com/the-shop/mitnc) (MIT + No Capture)。`NC` = No Capture，非 NonCommercial：对非排除方保留 MIT 全部权限（含商业使用）；仅对「训练于公开作品却封锁公众研究或 VIP 门控前沿模型」的实体保留权利。

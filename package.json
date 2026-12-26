@@ -2,7 +2,7 @@
   "name": "velric-agent",
   "version": "0.1.0",
   "description": "Stateless reconnaissance toolset for authorized web-app security testing — one CLI, plus an agent skill package.",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ikooky/velric-agent.git"
