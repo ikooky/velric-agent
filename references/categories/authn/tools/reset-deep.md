@@ -24,4 +24,4 @@ probes[].verdict
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/resetDeep.ts`
+`src/commands/authn/reset-deep.ts` → `src/domain/resetDeep.ts`

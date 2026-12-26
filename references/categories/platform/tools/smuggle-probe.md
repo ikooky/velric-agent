@@ -20,4 +20,4 @@ differentials[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/smuggle.ts`
+`src/commands/platform/smuggle-probe.ts` → `src/domain/smuggle.ts`

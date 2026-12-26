@@ -24,4 +24,4 @@ cracked
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/envelopeBreak.ts`
+`src/commands/content/envelope-break.ts` → `src/domain/envelopeBreak.ts`

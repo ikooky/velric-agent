@@ -22,4 +22,4 @@ confirmed[]
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/sstiProbe.ts`
+`src/commands/inject/ssti-probe.ts` → `src/domain/sstiProbe.ts`

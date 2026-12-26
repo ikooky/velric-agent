@@ -24,4 +24,4 @@ escalations[], violations[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/roleMatrix.ts`
+`src/commands/authz/role-matrix.ts` → `src/domain/roleMatrix.ts`

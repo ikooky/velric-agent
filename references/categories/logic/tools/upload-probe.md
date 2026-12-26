@@ -20,4 +20,4 @@ dangerous[]
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/uploadProbe.ts`
+`src/commands/logic/upload-probe.ts` → `src/domain/uploadProbe.ts`

@@ -20,4 +20,4 @@ liveStatus, blocked, recoveredFrom, snapshotUrl, contentSha256, bytes
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/archive.ts`
+`src/commands/content/archive-recover.ts` → `src/domain/archive.ts`

@@ -1,16 +1,16 @@
-import { COMMAND_INDEX, usageText } from "./registry.js";
+import { commandIndex, loadGroups, usageText } from "./registry.js";
 import { parseArgs, num, jarr, jobj, jarrObj, resolveProxy, poolState, type Ctx } from "./shared.js";
 
 /** Dispatch one parsed command via the registry; returns the process exit code. */
 export const dispatch = async (command: string, positional: readonly string[], flags: Record<string, string | boolean>, out: (v: unknown) => void): Promise<number> => {
   if (command === "help" || command === "--help" || command === "-h") {
-    console.log(usageText());
+    console.log(usageText(await loadGroups()));
     return 0;
   }
-  const handler = COMMAND_INDEX.get(command);
+  const handler = (await commandIndex()).get(command);
   if (!handler) {
     console.error(`unknown command: ${command}\n`);
-    console.log(usageText());
+    console.log(usageText(await loadGroups()));
     return 2;
   }
   const ctx: Ctx = { positional, flags, out, num, jarr, jobj, jarrObj, resolveProxy, poolState };

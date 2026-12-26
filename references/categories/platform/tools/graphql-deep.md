@@ -20,4 +20,4 @@ introspected, typeCount, queryCount, mutationCount, subscriptionCount, diff
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/graphqlDeep.ts`
+`src/commands/platform/graphql-deep.ts` → `src/domain/graphqlDeep.ts`

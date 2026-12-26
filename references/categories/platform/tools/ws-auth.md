@@ -20,4 +20,4 @@ anonymousAccepted, crossOriginAccepted, pushWithoutAuth
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/wsAuth.ts`
+`src/commands/platform/ws-auth.ts` → `src/domain/wsAuth.ts`

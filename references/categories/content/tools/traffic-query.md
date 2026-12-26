@@ -20,4 +20,4 @@ per subcommand (list / filter)
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/trafficRecorder.ts`
+`src/commands/content/traffic-query.ts` → `src/domain/trafficRecorder.ts`

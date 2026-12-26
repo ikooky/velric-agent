@@ -20,4 +20,4 @@ files, renamed, graphs, processed, skipped, restored
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/jsAnalyze.ts` → `src/domain/deobf.ts`
+`src/commands/content/deobfuscate.ts` → `src/domain/jsAnalyze.ts` → `src/domain/deobf.ts`

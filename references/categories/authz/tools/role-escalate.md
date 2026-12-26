@@ -22,4 +22,4 @@ findings[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/roleEscalate.ts`
+`src/commands/authz/role-escalate.ts` → `src/domain/roleEscalate.ts`

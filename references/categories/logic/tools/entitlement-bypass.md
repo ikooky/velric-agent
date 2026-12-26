@@ -20,4 +20,4 @@ exploitable
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/entitlementBypass.ts`
+`src/commands/logic/entitlement-bypass.ts` → `src/domain/entitlementBypass.ts`

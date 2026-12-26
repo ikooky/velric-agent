@@ -22,4 +22,4 @@ actions[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/actuatorRce.ts`
+`src/commands/platform/actuator-rce.ts` → `src/domain/actuatorRce.ts`

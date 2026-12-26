@@ -22,4 +22,4 @@ decrypted[].syncOk
 
 ## Handler
 
-`src/cli/groups/runtime.ts` → `src/domain/hlsChain.ts`
+`src/commands/runtime/hls-chain.ts` → `src/domain/hlsChain.ts`

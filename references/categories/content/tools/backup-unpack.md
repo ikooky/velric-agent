@@ -20,4 +20,4 @@ charAt, charCodeAt, concat, indexOf, lastIndexOf, localeCompare
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/backupUnpack.ts`
+`src/commands/content/backup-unpack.ts` → `src/domain/backupUnpack.ts`

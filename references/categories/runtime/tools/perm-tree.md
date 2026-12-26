@@ -20,4 +20,4 @@ authSourceFile, entries, codes, treeRoots, tree, mode
 
 ## Handler
 
-`src/cli/groups/runtime.ts` → 
+`src/commands/runtime/perm-tree.ts` → `src/application/permTreeService.ts`

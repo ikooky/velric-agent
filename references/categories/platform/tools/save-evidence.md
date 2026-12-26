@@ -20,4 +20,4 @@ charAt, charCodeAt, concat, indexOf, lastIndexOf, localeCompare
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/evidence.ts`
+`src/commands/platform/save-evidence.ts` → `src/application/evidence.ts`

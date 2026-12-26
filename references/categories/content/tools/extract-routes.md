@@ -20,4 +20,4 @@ toLocaleString, pop, push, concat, join, reverse
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/harvest.ts` → `src/domain/artifacts.ts`
+`src/commands/content/extract-routes.ts` → `src/application/harvest.ts`

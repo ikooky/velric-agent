@@ -22,4 +22,4 @@ exploitable
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/twoFaBypass.ts`
+`src/commands/authn/2fa-bypass.ts` → `src/domain/twoFaBypass.ts`

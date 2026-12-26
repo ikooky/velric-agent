@@ -20,4 +20,4 @@ probed, endpointResults, skipped, skippedRelativeEndpoints
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/paramProbe.ts`
+`src/commands/platform/probe-params.ts` → `src/application/paramProbe.ts`

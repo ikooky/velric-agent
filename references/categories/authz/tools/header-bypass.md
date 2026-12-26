@@ -22,4 +22,4 @@ bypasses[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/headerBypass.ts`
+`src/commands/authz/header-bypass.ts` → `src/domain/headerBypass.ts`

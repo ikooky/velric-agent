@@ -22,4 +22,4 @@ redirectFindings, traversalFindings
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/redirectTraverse.ts`
+`src/commands/inject/redirect-traverse.ts` → `src/domain/redirectTraverse.ts`

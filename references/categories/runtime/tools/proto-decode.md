@@ -20,4 +20,4 @@ looksLikeProtobuf, fields, consumed, totalBytes
 
 ## Handler
 
-`src/cli/groups/runtime.ts` → `src/domain/protoDecode.ts`
+`src/commands/runtime/proto-decode.ts` → `src/domain/protoDecode.ts`

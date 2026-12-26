@@ -20,4 +20,4 @@ deliveredBy
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/wafAdapt.ts`
+`src/commands/platform/waf-adapt.ts` → `src/domain/wafAdapt.ts`

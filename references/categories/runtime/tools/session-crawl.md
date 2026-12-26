@@ -20,4 +20,4 @@ crawled, pages, relogins, tokenRefreshes, blocked, sessionCookieNames
 
 ## Handler
 
-`src/cli/groups/runtime.ts` → `src/domain/sessionCrawl.ts`
+`src/commands/runtime/session-crawl.ts` → `src/domain/sessionCrawl.ts`

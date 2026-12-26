@@ -20,4 +20,4 @@ opened, tables, sensitive
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/sqliteRead.ts`
+`src/commands/content/sqlite-read.ts` → `src/domain/sqliteRead.ts`

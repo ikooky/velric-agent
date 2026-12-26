@@ -20,4 +20,4 @@ findings[]
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/protoPollute.ts`
+`src/commands/inject/proto-pollute.ts` → `src/domain/protoPollute.ts`

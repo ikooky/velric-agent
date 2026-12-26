@@ -20,4 +20,4 @@ per subcommand
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/graphs.ts`
+`src/commands/recon/asset-graph.ts` → `src/domain/graphs.ts`

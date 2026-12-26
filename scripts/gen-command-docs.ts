@@ -22,7 +22,8 @@ const module_ = await import("node:module");
 const { resolve } = await import(new URL("./ts-loader.mjs", import.meta.url).href);
 if (typeof module_.registerHooks === "function") module_.registerHooks({ resolve });
 else module_.register(new URL("./ts-loader.mjs", import.meta.url));
-const { GROUPS, handlerDoc } = await import("../src/cli/registry.js");
+const { loadGroups, handlerDoc } = await import("../src/cli/registry.js");
+const GROUPS = await loadGroups();
 const { META } = await import("../src/cli/meta.js");
 
 const REFS = join(root, "references");
@@ -82,8 +83,9 @@ for (const g of GROUPS) {
   }
 }
 // 3. handler-internal usage strings must match the declared usage (extra-required guards print the same line)
-for (const f of DOCS_ONLY ? [] : readdirSync(join(root, "src/cli/groups"))) {
-  const src = readFileSync(join(root, "src/cli/groups", f), "utf8");
+const commandFiles = GROUPS.flatMap((g) => readdirSync(join(root, "src/commands", g.id)).map((f) => join(root, "src/commands", g.id, f)));
+for (const f of DOCS_ONLY ? [] : commandFiles) {
+  const src = readFileSync(f, "utf8");
   for (const m of src.matchAll(/console\.error\("usage: velric-agent ([^"]+)"\)/g)) {
     const printed = m[1];
     const cmd = printed.split(/\s+/)[0];
@@ -110,9 +112,12 @@ for (const g of GROUPS) {
     const doc = handlerDoc(cmd, fn);
     const usage = doc.usage!;
     const { pos, flags } = parseUsage(usage);
-    const groupSrc = `src/cli/groups/${g.id}.ts`;
-    const domainMods = [...readFileSync(join(root, groupSrc), "utf8").matchAll(new RegExp(`"${cmd}": command\\(\\{[\\s\\S]*?\\n  \\} \\}\\)`, "g"))]
-      .flatMap((m) => [...m[0].matchAll(/import\("[^"]*\/([A-Za-z]+)\.js"\)/g)].map((x) => `src/domain/${x[1]}.ts`));
+    const cmdSrc = `src/commands/${g.id}/${cmd}.ts`;
+    const cmdText = readFileSync(join(root, cmdSrc), "utf8");
+    const domainMods = [
+      ...[...cmdText.matchAll(/^import \{[^}]*\} from "\.\.\/\.\.\/(domain|application|strategies)\/([A-Za-z]+)\.js";/gm)].map((x) => `src/${x[1]}/${x[2]}.ts`),
+      ...[...cmdText.matchAll(/import\("[^"]*\/(domain|application|strategies)\/([A-Za-z]+)\.js"\)/g)].map((x) => `src/${x[1]}/${x[2]}.ts`),
+    ];
     const pbLinks = (doc.playbooks ?? []).map((p) => { const [f, a] = p.split("#"); return `[${f}.md${a ? `#${a}` : ""}](../../playbooks/${f}.md${a ? `#${a}` : ""})`; }).join(" · ");
     const out: string[] = [
       `# ${cmd}`, "",
@@ -125,7 +130,7 @@ for (const g of GROUPS) {
     if (req.length) out.push(`必填 flags：${req.map((f) => `\`${f.name}${f.arg ? ` ${f.arg}` : ""}\``).join(" ")}`, "");
     if (opt.length) out.push(`可选 flags：${opt.map((f) => `\`${f.name}${f.arg ? ` ${f.arg}` : ""}\``).join(" ")}`, "");
     out.push(`通用：${COMMON_FLAGS}`, "", "## Output", "", doc.outputs ?? "", "");
-    out.push(`**Exit**: ${doc.exitNote ?? "0 命中 / 1 运行无发现 / 2 用法错"}`, "", "## Handler", "", `\`${groupSrc}\` → ${[...new Set(domainMods)].map((d) => `\`${d}\``).join(" → ")}`, "");
+    out.push(`**Exit**: ${doc.exitNote ?? "0 命中 / 1 运行无发现 / 2 用法错"}`, "", "## Handler", "", `\`${cmdSrc}\` → ${[...new Set(domainMods)].map((d) => `\`${d}\``).join(" → ")}`, "");
     files.set(join(CATS, g.id, "tools", `${cmd}.md`), out.join("\n"));
   }
 }

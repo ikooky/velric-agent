@@ -20,4 +20,4 @@ secrets[]
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/configLeak.ts`
+`src/commands/recon/runtime-config-leak.ts` → `src/domain/configLeak.ts`

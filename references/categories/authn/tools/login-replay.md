@@ -20,4 +20,4 @@ formFound, submitted, authenticated, authEvidence, landedUrl
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/loginReplay.ts`
+`src/commands/authn/login-replay.ts` → `src/domain/loginReplay.ts`

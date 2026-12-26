@@ -20,4 +20,4 @@ leaks[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/apiVersion.ts`
+`src/commands/authz/api-version.ts` → `src/domain/apiVersion.ts`

@@ -20,4 +20,4 @@ takeover, acceptedAnswers[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/resetAbuse.ts`
+`src/commands/authn/reset-abuse.ts` → `src/domain/resetAbuse.ts`

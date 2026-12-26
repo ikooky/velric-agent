@@ -22,4 +22,4 @@ confirmed[]
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/sqliProbe.ts`
+`src/commands/inject/sqli-probe.ts` → `src/domain/sqliProbe.ts`

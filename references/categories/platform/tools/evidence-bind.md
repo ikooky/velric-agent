@@ -20,4 +20,4 @@ bindings[].findingId, version
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/evidenceBinding.ts`
+`src/commands/platform/evidence-bind.ts` → `src/domain/evidenceBinding.ts`

@@ -20,4 +20,4 @@ site, runtimeMode, appType, routeGuardStrategy, frontendRoutes, apis
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/siteMap.ts`
+`src/commands/recon/site-map.ts` → `src/domain/siteMap.ts`

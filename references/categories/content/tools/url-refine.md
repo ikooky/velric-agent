@@ -22,4 +22,4 @@ input, kept, urls
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/urlRefine.ts`
+`src/commands/content/url-refine.ts` → `src/domain/urlRefine.ts`

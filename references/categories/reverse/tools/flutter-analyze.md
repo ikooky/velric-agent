@@ -22,4 +22,4 @@ findings[].kind
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/flutterAnalyze.ts`
+`src/commands/reverse/flutter-analyze.ts` → `src/domain/flutterAnalyze.ts`

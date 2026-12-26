@@ -20,4 +20,4 @@ urls
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/sourcemap.ts`
+`src/commands/recon/wayback.ts` → `src/domain/sourcemap.ts`

@@ -22,4 +22,4 @@ candidates[].verdict
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/idorDeep.ts`
+`src/commands/authz/idor-deep.ts` → `src/domain/idorDeep.ts`

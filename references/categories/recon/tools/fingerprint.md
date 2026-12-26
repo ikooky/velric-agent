@@ -20,4 +20,4 @@ waf, methods, cookies, securityHeaders, missingHeaders, cspFindings
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/fingerprint.ts`
+`src/commands/recon/fingerprint.ts` → `src/domain/fingerprint.ts`

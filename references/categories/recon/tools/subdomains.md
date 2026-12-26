@@ -20,4 +20,4 @@ crtSh, cnameChain, bruteFound, wildcardDns, takeovers, total
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/subdomains.ts`
+`src/commands/recon/subdomains.ts` → `src/domain/subdomains.ts`

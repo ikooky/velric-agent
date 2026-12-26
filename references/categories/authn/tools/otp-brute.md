@@ -22,4 +22,4 @@ bruteForceable, secretLeak[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/otpBrute.ts`
+`src/commands/authn/otp-brute.ts` → `src/domain/otpBrute.ts`

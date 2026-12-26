@@ -20,4 +20,4 @@ poisoned[]
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/hostPoison.ts`
+`src/commands/logic/host-poison.ts` → `src/domain/hostPoison.ts`

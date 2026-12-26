@@ -20,4 +20,4 @@ addedApi, removedApi, addedRoutes, addedParams, assetsDelta, summary
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/runDiff.ts`
+`src/commands/platform/run-diff.ts` → `src/application/runDiff.ts`

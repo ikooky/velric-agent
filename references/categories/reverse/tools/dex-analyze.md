@@ -20,4 +20,4 @@ slice, subarray, write, toJSON, equals, compare
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/dexAnalyze.ts`
+`src/commands/reverse/dex-analyze.ts` → `src/domain/dexAnalyze.ts`

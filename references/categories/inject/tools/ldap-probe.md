@@ -22,4 +22,4 @@ confirmed[]
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/ldapProbe.ts`
+`src/commands/inject/ldap-probe.ts` → `src/domain/ldapProbe.ts`

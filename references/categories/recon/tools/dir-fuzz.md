@@ -22,4 +22,4 @@ hits[]
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/pathProbe.ts` → `src/domain/backupFind.ts` → `src/domain/dirFuzz.ts`
+`src/commands/recon/dir-fuzz.ts` → `src/domain/pathProbe.ts` → `src/domain/backupFind.ts` → `src/domain/dirFuzz.ts`

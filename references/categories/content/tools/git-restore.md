@@ -20,4 +20,4 @@ gitFound, objectsRecovered, commits, filesRestored, workDir, objectRequests
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/gitRestore.ts`
+`src/commands/content/git-restore.ts` → `src/domain/gitRestore.ts`

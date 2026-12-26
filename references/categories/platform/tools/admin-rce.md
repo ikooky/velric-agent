@@ -22,4 +22,4 @@ authenticated
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/adminRce.ts`
+`src/commands/platform/admin-rce.ts` → `src/domain/adminRce.ts`

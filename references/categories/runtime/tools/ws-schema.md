@@ -20,4 +20,4 @@ endpoints, framesParsed, schemas
 
 ## Handler
 
-`src/cli/groups/runtime.ts` → `src/domain/wsSchema.ts`
+`src/commands/runtime/ws-schema.ts` → `src/domain/wsSchema.ts`

@@ -22,4 +22,4 @@ findings[]
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/hppProbe.ts`
+`src/commands/inject/hpp-probe.ts` → `src/domain/hppProbe.ts`

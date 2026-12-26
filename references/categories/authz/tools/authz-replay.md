@@ -22,4 +22,4 @@ bypassed[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/authzReplay.ts`
+`src/commands/authz/authz-replay.ts` → `src/domain/authzReplay.ts`

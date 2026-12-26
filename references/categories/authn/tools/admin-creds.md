@@ -22,4 +22,4 @@ hits[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/adminCreds.ts`
+`src/commands/authn/admin-creds.ts` → `src/domain/adminCreds.ts`

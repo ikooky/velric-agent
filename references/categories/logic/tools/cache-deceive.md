@@ -22,4 +22,4 @@ deceptionSuspects[], poisonSurface[]
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/cacheDeceive.ts`
+`src/commands/logic/cache-deceive.ts` → `src/domain/cacheDeceive.ts`

@@ -22,4 +22,4 @@ confirmed[]
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/nosqliProbe.ts`
+`src/commands/inject/nosqli-probe.ts` → `src/domain/nosqliProbe.ts`

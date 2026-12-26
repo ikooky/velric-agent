@@ -20,4 +20,4 @@ graph (assets gone cold after coldAfterRounds)
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/graphs.ts` → `src/domain/coldGraph.ts`
+`src/commands/platform/cold-graph.ts` → `src/domain/graphs.ts` → `src/domain/coldGraph.ts`

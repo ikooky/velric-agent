@@ -20,4 +20,4 @@ checked, leaked, recovered
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/sourcemap.ts`
+`src/commands/content/sourcemaps.ts` → `src/domain/sourcemap.ts`

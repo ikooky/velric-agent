@@ -22,4 +22,4 @@ captured, failed, entries, clusters, clusterMethod
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/screenshot.ts`
+`src/commands/content/screenshot.ts` → `src/domain/screenshot.ts`

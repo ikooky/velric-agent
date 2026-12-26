@@ -22,4 +22,4 @@ weakAccepted[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/passPolicy.ts`
+`src/commands/authn/pass-policy.ts` → `src/domain/passPolicy.ts`

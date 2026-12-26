@@ -22,4 +22,4 @@ results[].status
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/appApi.ts`
+`src/commands/platform/app-api.ts` → `src/domain/appApi.ts`

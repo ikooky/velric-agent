@@ -20,4 +20,4 @@ files, scanned, vmFiles, analyses
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/vmAnalyze.ts`
+`src/commands/reverse/vm-analyze.ts` → `src/domain/vmAnalyze.ts`

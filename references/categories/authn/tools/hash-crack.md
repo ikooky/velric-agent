@@ -22,4 +22,4 @@ cracked[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/hashCrack.ts`
+`src/commands/authn/hash-crack.ts` → `src/domain/hashCrack.ts`

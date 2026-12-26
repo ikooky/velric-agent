@@ -20,4 +20,4 @@ exchanges recorded (ndjson path), seconds
 
 ## Handler
 
-`src/cli/groups/content.ts` → `src/domain/trafficRecorder.ts`
+`src/commands/content/traffic-recorder.ts` → `src/domain/trafficRecorder.ts`

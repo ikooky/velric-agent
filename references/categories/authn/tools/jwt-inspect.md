@@ -20,4 +20,4 @@ analyses[].weakSecret, analyses[].algNone
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/jwt.ts`
+`src/commands/authn/jwt-inspect.ts` → `src/domain/jwt.ts`

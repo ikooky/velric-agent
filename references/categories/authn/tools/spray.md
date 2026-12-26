@@ -22,4 +22,4 @@ hits[].classification
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/spray.ts`
+`src/commands/authn/spray.ts` → `src/domain/spray.ts`

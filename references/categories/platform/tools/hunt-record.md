@@ -22,4 +22,4 @@ graph, accepted, dropped, dropReasons, budgetExceeded
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/huntDriver.ts`
+`src/commands/platform/hunt-record.ts` → `src/application/huntDriver.ts`

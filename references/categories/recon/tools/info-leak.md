@@ -20,4 +20,4 @@ findings[]
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/infoLeak.ts`
+`src/commands/recon/info-leak.ts` → `src/domain/infoLeak.ts`

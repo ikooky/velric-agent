@@ -22,4 +22,4 @@ confirmed[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/oobConfirm.ts`
+`src/commands/platform/oob-confirm.ts` → `src/domain/oobConfirm.ts`

@@ -22,4 +22,4 @@ findings[].state
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/cloudStorage.ts`
+`src/commands/recon/cloud-storage.ts` → `src/domain/cloudStorage.ts`

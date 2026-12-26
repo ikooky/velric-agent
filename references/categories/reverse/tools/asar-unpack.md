@@ -22,4 +22,4 @@ findings[]
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/asarUnpack.ts`
+`src/commands/reverse/asar-unpack.ts` → `src/domain/asarUnpack.ts`

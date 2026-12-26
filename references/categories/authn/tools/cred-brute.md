@@ -22,4 +22,4 @@ valid[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/credBrute.ts`
+`src/commands/authn/cred-brute.ts` → `src/domain/credBrute.ts`

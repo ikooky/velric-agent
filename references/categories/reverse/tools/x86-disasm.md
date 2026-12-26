@@ -20,4 +20,4 @@ bytes, engine, arch, functions, disassembled, strings
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → 
+`src/commands/reverse/x86-disasm.ts` → 

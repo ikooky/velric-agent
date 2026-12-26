@@ -22,4 +22,4 @@ toLocaleString, pop, push, concat, join, reverse
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/asarPatch.ts`
+`src/commands/reverse/asar-patch.ts` → `src/domain/asarPatch.ts`

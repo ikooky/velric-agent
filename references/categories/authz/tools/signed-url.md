@@ -20,4 +20,4 @@ exploitable
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/signedUrl.ts`
+`src/commands/authz/signed-url.ts` → `src/domain/signedUrl.ts`

@@ -20,4 +20,4 @@ unauthed[], lowPriv[].dataLeak
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/graphqlAuthz.ts`
+`src/commands/authz/graphql-authz.ts` → `src/domain/graphqlAuthz.ts`

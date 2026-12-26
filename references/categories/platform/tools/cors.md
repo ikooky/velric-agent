@@ -20,4 +20,4 @@ misconfigured
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/cors.ts`
+`src/commands/platform/cors.ts` → `src/domain/cors.ts`

@@ -20,4 +20,4 @@ bypassed[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/pathAuthBypass.ts`
+`src/commands/authz/path-auth-bypass.ts` → `src/domain/pathAuthBypass.ts`

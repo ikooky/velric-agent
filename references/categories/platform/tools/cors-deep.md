@@ -20,4 +20,4 @@ exploitable[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/corsDeep.ts`
+`src/commands/platform/cors-deep.ts` → `src/domain/corsDeep.ts`

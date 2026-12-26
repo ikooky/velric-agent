@@ -20,4 +20,4 @@ bytes, functions, disassembled, callgraph, details
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/wasmDisasm.ts`
+`src/commands/reverse/wasm-disasm.ts` → `src/domain/wasmDisasm.ts`

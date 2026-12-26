@@ -20,4 +20,4 @@ matched[]
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/nucleiLite.ts`
+`src/commands/recon/nuclei-lite.ts` → `src/domain/nucleiLite.ts`

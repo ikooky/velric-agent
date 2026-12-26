@@ -20,4 +20,4 @@ routesVisited, interactions, apiLog, paramSamples, requests, limitations
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/coverage.ts`
+`src/commands/recon/coverage.ts` → `src/domain/coverage.ts`

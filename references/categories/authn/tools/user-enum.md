@@ -22,4 +22,4 @@ existing[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/userEnum.ts`
+`src/commands/authn/user-enum.ts` → `src/domain/userEnum.ts`

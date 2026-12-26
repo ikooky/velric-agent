@@ -20,4 +20,4 @@ files[] (csv/json/md/sarif paths)
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/report.ts`
+`src/commands/platform/export-findings.ts` → `src/application/report.ts`

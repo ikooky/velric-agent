@@ -24,4 +24,4 @@ verbGaps[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/verbMatrix.ts`
+`src/commands/authz/verb-matrix.ts` → `src/domain/verbMatrix.ts`

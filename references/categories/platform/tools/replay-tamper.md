@@ -20,4 +20,4 @@ accepted[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/replayTamper.ts`
+`src/commands/platform/replay-tamper.ts` → `src/domain/replayTamper.ts`

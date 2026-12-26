@@ -20,4 +20,4 @@ samples, endpoints
 
 ## Handler
 
-`src/cli/groups/runtime.ts` → 
+`src/commands/runtime/merge-params.ts` → `src/application/paramMerge.ts`

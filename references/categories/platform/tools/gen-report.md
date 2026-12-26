@@ -20,4 +20,4 @@ charAt, charCodeAt, concat, indexOf, lastIndexOf, localeCompare
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/report.ts`
+`src/commands/platform/gen-report.ts` → `src/application/report.ts`

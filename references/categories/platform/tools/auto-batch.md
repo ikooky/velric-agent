@@ -20,4 +20,4 @@ note, targets, summary
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/batch.ts`
+`src/commands/platform/auto-batch.ts` → `src/application/batch.ts`

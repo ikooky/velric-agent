@@ -20,4 +20,4 @@ unboundedDepth, unboundedAliases
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/graphqlBatch.ts`
+`src/commands/logic/graphql-batch.ts` → `src/domain/graphqlBatch.ts`

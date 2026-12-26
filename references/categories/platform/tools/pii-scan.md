@@ -20,4 +20,4 @@ exposures[], credentialPairs[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/piiScan.ts`
+`src/commands/platform/pii-scan.ts` → `src/domain/piiScan.ts`

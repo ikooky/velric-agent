@@ -20,4 +20,4 @@ hash, bytes, overview, goalsMet, goalsTotal, ledgerEntries
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/huntDriver.ts`
+`src/commands/platform/hunt-overview.ts` → `src/application/huntDriver.ts`

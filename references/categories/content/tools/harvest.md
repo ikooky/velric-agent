@@ -20,4 +20,4 @@ robotsRoutes, scriptsInHtml, jsDownloaded, manifestUrls, unreachable, apiEndpoin
 
 ## Handler
 
-`src/cli/groups/content.ts` → 
+`src/commands/content/harvest.ts` → `src/application/harvest.ts`

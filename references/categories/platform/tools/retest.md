@@ -20,4 +20,4 @@ per subcommand
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/retest.ts`
+`src/commands/platform/retest.ts` → `src/domain/retest.ts`

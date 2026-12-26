@@ -20,4 +20,4 @@ open[]
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/portScan.ts`
+`src/commands/recon/port-scan.ts` → `src/domain/portScan.ts`

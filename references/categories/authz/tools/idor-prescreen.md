@@ -20,4 +20,4 @@ candidates[].verdict
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/authProbe.ts`
+`src/commands/authz/idor-prescreen.ts` → `src/domain/authProbe.ts`

@@ -22,4 +22,4 @@ exploitable[]
 
 ## Handler
 
-`src/cli/groups/inject.ts` → `src/domain/deserSurface.ts`
+`src/commands/inject/deser-surface.ts` → `src/domain/deserSurface.ts`

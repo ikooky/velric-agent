@@ -20,4 +20,4 @@ found[]
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/pathProbe.ts`
+`src/commands/recon/paths.ts` → `src/domain/pathProbe.ts`

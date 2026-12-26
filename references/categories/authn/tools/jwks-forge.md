@@ -22,4 +22,4 @@ forged
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/jwtJwksForge.ts`
+`src/commands/authn/jwks-forge.ts` → `src/domain/jwtJwksForge.ts`

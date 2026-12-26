@@ -22,4 +22,4 @@ findings[].state
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/serviceUnauth.ts`
+`src/commands/platform/service-unauth.ts` → `src/domain/serviceUnauth.ts`

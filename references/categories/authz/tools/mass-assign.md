@@ -20,4 +20,4 @@ sinks[]
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/massAssign.ts`
+`src/commands/authz/mass-assign.ts` → `src/domain/massAssign.ts`

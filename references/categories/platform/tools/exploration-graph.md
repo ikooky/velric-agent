@@ -20,4 +20,4 @@ per subcommand
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/graphs.ts`
+`src/commands/platform/exploration-graph.ts` → `src/domain/graphs.ts`

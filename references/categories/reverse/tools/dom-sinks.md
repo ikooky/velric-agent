@@ -20,4 +20,4 @@ scanned, chains, sinks, skipped
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/domSinks.ts`
+`src/commands/reverse/dom-sinks.ts` → `src/domain/domSinks.ts`

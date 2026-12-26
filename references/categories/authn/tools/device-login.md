@@ -22,4 +22,4 @@ working[]
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/deviceLogin.ts` → `src/domain/signing.ts`
+`src/commands/authn/device-login.ts` → `src/domain/deviceLogin.ts`

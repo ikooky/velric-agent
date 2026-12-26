@@ -22,4 +22,4 @@ generated, wildcardDns, resolved, samples
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/subdomainAlter.ts`
+`src/commands/recon/subdomain-alter.ts` → `src/domain/subdomainAlter.ts`

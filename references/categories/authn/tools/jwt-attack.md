@@ -20,4 +20,4 @@ attacks[].verdict
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/jwtAttack.ts`
+`src/commands/authn/jwt-attack.ts` → `src/domain/jwtAttack.ts`

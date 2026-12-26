@@ -20,4 +20,4 @@ bytes, valid, reason, class, endianness, machine
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/elfAnalyze.ts`
+`src/commands/reverse/elf-analyze.ts` → `src/domain/elfAnalyze.ts`

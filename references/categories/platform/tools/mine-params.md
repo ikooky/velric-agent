@@ -22,4 +22,4 @@ found[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/paramProbe.ts` → `src/domain/hiddenParams.ts`
+`src/commands/platform/mine-params.ts` → `src/application/paramProbe.ts` → `src/domain/hiddenParams.ts`

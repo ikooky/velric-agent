@@ -20,4 +20,4 @@ found[]
 
 ## Handler
 
-`src/cli/groups/recon.ts` → `src/domain/adminSurface.ts`
+`src/commands/recon/admin-surface.ts` → `src/domain/adminSurface.ts`

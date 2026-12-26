@@ -20,4 +20,4 @@ probed, anonymous, authRequired, ambiguous, edgeBlocked
 
 ## Handler
 
-`src/cli/groups/authz.ts` → `src/domain/authProbe.ts`
+`src/commands/authz/auth-probe.ts` → `src/domain/authProbe.ts`

@@ -151,8 +151,9 @@ describe("docs in sync", () => {
 
 describe("command metadata", () => {
   it("META covers exactly the 130 commands, every entry has ≥1 playbook, no orphans", async () => {
-    const { GROUPS, handlerDoc } = await import("../src/cli/registry.js");
+    const { loadGroups, handlerDoc } = await import("../src/cli/registry.js");
     const { META } = await import("../src/cli/meta.js");
+    const GROUPS = await loadGroups();
     const cmds = GROUPS.flatMap((g) => Object.keys(g.handlers));
     expect(cmds).toHaveLength(130);
     expect(Object.keys(META).sort()).toEqual([...cmds].sort());
@@ -165,7 +166,8 @@ describe("command metadata", () => {
     for (const m of Object.values(META)) for (const pb of m.playbooks) expect(PLAYBOOKS).toContain(pb);
   });
   it("every group has 1–6 golden-path rows", async () => {
-    const { GROUPS } = await import("../src/cli/registry.js");
+    const { loadGroups } = await import("../src/cli/registry.js");
+    const GROUPS = await loadGroups();
     for (const g of GROUPS) { expect(g.goldenPath.length, g.id).toBeGreaterThanOrEqual(1); expect(g.goldenPath.length).toBeLessThanOrEqual(6); for (const r of g.goldenPath) expect(r).toHaveLength(3); }
   });
 });

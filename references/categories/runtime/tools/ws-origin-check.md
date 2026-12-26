@@ -20,4 +20,4 @@ vulnerable
 
 ## Handler
 
-`src/cli/groups/runtime.ts` → `src/domain/wsOrigin.ts`
+`src/commands/runtime/ws-origin-check.ts` → `src/domain/wsOrigin.ts`

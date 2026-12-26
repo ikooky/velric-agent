@@ -20,4 +20,4 @@ takeoverRisk
 
 ## Handler
 
-`src/cli/groups/authn.ts` → `src/domain/oauthBypass.ts`
+`src/commands/authn/oauth-bypass.ts` → `src/domain/oauthBypass.ts`

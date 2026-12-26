@@ -20,4 +20,4 @@ per subcommand
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/scanPlatform.ts`
+`src/commands/platform/scan-platform.ts` → `src/domain/scanPlatform.ts`

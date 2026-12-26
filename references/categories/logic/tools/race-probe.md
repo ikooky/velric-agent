@@ -20,4 +20,4 @@ raceSuspected
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/raceProbe.ts`
+`src/commands/logic/race-probe.ts` → `src/domain/raceProbe.ts`

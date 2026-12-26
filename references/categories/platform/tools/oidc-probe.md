@@ -20,4 +20,4 @@ findings[]
 
 ## Handler
 
-`src/cli/groups/platform.ts` → `src/domain/oidc.ts`
+`src/commands/platform/oidc-probe.ts` → `src/domain/oidc.ts`

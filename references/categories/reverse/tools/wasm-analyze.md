@@ -20,4 +20,4 @@ bytes, valid, reason, version, sections, imports
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/wasmAnalyze.ts`
+`src/commands/reverse/wasm-analyze.ts` → `src/domain/wasmAnalyze.ts`

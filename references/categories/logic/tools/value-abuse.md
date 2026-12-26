@@ -22,4 +22,4 @@ confirmed[]
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/valueAbuse.ts`
+`src/commands/logic/value-abuse.ts` → `src/domain/valueAbuse.ts`

@@ -20,4 +20,4 @@ renderGate, interceptorGate, contentGate, suggestedConfig, storageCandidates, ev
 
 ## Handler
 
-`src/cli/groups/reverse.ts` → `src/domain/gates.ts`
+`src/commands/reverse/analyze-gates.ts` → `src/domain/gates.ts`

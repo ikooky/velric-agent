@@ -24,4 +24,4 @@ accepted[]
 
 ## Handler
 
-`src/cli/groups/logic.ts` → `src/domain/billingTamper.ts`
+`src/commands/logic/billing-tamper.ts` → `src/domain/billingTamper.ts`
