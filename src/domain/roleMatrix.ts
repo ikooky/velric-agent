@@ -1,6 +1,6 @@
 import { writeJson, readJsonIf } from "../core/artifacts.js";
-import { request, type FetchResult } from "../core/http.js";
-import { judge } from "../core/verdict.js";
+import { authzMatrix, type MatrixCell, type AccessByUrl } from "../strategies/authzMatrix.js";
+import {  type FetchResult } from "../core/http.js";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -33,21 +33,14 @@ export interface RoleMatrixInput {
   readonly expectations?: Record<string, readonly string[]>;
 }
 
-export interface MatrixCell {
-  readonly role: string;
-  readonly endpoint: string;
-  readonly status: number;
-  /** HTTP status translated into an access verdict. */
-  readonly access: "allowed" | "denied" | "ambiguous";
-}
 
 export interface RoleMatrixResult {
   readonly probed: number;
   readonly permissionCodes?: string[];
-  readonly matrix: MatrixCell[];
+  readonly matrix: readonly MatrixCell[];
   /** endpoint -> roles that reached it; a low-priv role in here while the
    *  frontend model says it should not have the code = escalation surface. */
-  readonly accessByEndpoint: { endpoint: string; allowedRoles: string[]; deniedRoles: string[] }[];
+  readonly accessByEndpoint: readonly AccessByUrl[];
   readonly escalations: { endpoint: string; role: string; note: string }[];
   /** Cells contradicting the DECLARED expectation matrix (AuthMatrix
    *  semantics): report deviations, not every difference. */
@@ -90,36 +83,19 @@ export const probeRoleMatrix = async (input: RoleMatrixInput): Promise<RoleMatri
   }
 
   const roleNames = Object.keys(input.roles);
-  const matrix: MatrixCell[] = [];
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000 };
 
-  for (const ep of endpoints) {
-    const url = ep.startsWith("http") ? ep : base ? `${base}${ep.startsWith("/") ? "" : "/"}${ep}` : null;
-    if (!url) continue;
-    for (const role of roleNames) {
-      // Accept the bare credential ("Bearer x", "x=y;…") or the full header line ("Authorization: Bearer ***").
-      const header = input.roles[role]!;
-      const roleHeader = /^(authorization|cookie)\s*:/i.test(header) || /^bearer\s+\S/i.test(header) ? header : `Cookie: ${header.replace(/^cookie\s*:\s*/i, "")}`;
-      const r = await request(url, { ...opts, method: "GET", identity: { kind: "header", value: roleHeader } });
-      // One judgment for every command: login redirects, denied-ish 200s, listing
-      // shells and WAF pages are decided in core/verdict, not here.
-      const v = judge({}, { ...r, url }, { requestedPath: new URL(url).pathname });
-      const access: MatrixCell["access"] = v.kind === "hit" ? "allowed" : v.reason === "denied" || v.reason === "login-redirect" ? "denied" : "ambiguous";
-      matrix.push({ role, endpoint: url, status: r.status, access });
-    }
-  }
-
-  // Aggregate per endpoint.
-  const accessByEndpoint: RoleMatrixResult["accessByEndpoint"] = [];
-  const eps = [...new Set(matrix.map((m) => m.endpoint))];
-  for (const ep of eps) {
-    const cells = matrix.filter((m) => m.endpoint === ep);
-    accessByEndpoint.push({
-      endpoint: ep,
-      allowedRoles: cells.filter((c) => c.access === "allowed").map((c) => c.role),
-      deniedRoles: cells.filter((c) => c.access === "denied").map((c) => c.role),
-    });
-  }
+  const { cells: matrix, accessByUrl: accessByEndpoint, credentialWorks } = await authzMatrix(
+    endpoints.flatMap((ep) => {
+      const url = ep.startsWith("http") ? ep : base ? `${base}${ep.startsWith("/") ? "" : "/"}${ep}` : null;
+      return url ? roleNames.map((role) => {
+        // Accept the bare credential ("Bearer x", "x=y;…") or the full header line ("Authorization: Bearer ***").
+        const header = input.roles[role]!;
+        const roleHeader = /^(authorization|cookie)\s*:/i.test(header) || /^bearer\s+\S/i.test(header) ? header : `Cookie: ${header.replace(/^cookie\s*:\s*/i, "")}`;
+        return { url, role, identity: { kind: "header" as const, value: roleHeader } };
+      }) : [];
+    }),
+    { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 8000 },
+  );
 
   // Escalation heuristic: every role that reaches an endpoint another role
   // is denied on, with no declared permission backing it, is flagged. Since
@@ -159,7 +135,6 @@ export const probeRoleMatrix = async (input: RoleMatrixInput): Promise<RoleMatri
   // A denied role's verdict only counts when its credential WORKS somewhere
   // (allowed on >=1 other endpoint) — otherwise "denied everywhere" is just
   // an expired cookie, not evidence of enforcement.
-  const credentialWorks = (role: string): boolean => matrix.some((m) => m.role === role && m.access === "allowed");
   for (const a of accessByEndpoint) {
     const credibleDenied = a.deniedRoles.filter(credentialWorks);
     for (const r of a.allowedRoles) {

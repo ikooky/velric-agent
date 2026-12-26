@@ -1,3 +1,7 @@
+/** Not on strategies/authzMatrix by design: a GraphQL cell is judged by `interpret()` (errors[].extensions.code,
+ *  `data: null` vs partial data), not by core/verdict's HTTP-shape rules, and every fire must land an
+ *  observation-ledger receipt (`recordReceipt`) before the next one. The endpoint × role loop looks like
+ *  a matrix but its oracle is the GraphQL document, so the generic matrix would discard the semantics. */
 import { writeJson } from "../core/artifacts.js";
 import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
