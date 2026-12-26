@@ -1,6 +1,6 @@
 import { writeJson } from "../core/artifacts.js";
-import { request, type FetchResult } from "../core/http.js";
-import { judge, type Baseline } from "../core/verdict.js";
+import {  type FetchResult } from "../core/http.js";
+import { discover } from "../strategies/discovery.js";
 import { discoveryOrigin, discoveryBaseline } from "./pathProbe.js";
 
 /** Framework admin-surface discovery: well-known unauthenticated management
@@ -113,42 +113,39 @@ export const probeAdminSurface = async (input: AdminSurfaceInput): Promise<Admin
 
   // Soft-404 calibration: the random-path baseline (core/baseline softBaseline) judges every probe.
   const soft = await discoveryBaseline(base, input);
-  const baseline: Baseline = { soft };
 
   const found: AdminSurfaceFound[] = [];
   const candidates: { url: string; reason: string }[] = [];
-  let probed = 0;
 
-  /** One probe, one judgment. Reachability (soft-404, login redirect/page, WAF,
-   *  denial, shell) is core/verdict's; only product-content recognition is ours. */
-  const classify = (url: string, kind: string, r: FetchResult, extra?: (body: string) => string | undefined): void => {
-    probed += 1;
-    const j = judge(baseline, { ...r, url }, { requestedPath: new URL(url).pathname });
-    if (j.kind === "miss") {
-      // A reachable panel that turns out to be a login wall is still a LEAD
-      // (the panel exists); a shell/soft-404/WAF/redirect is not.
-      if (j.reason === "login-page" || j.reason === "ambiguous") candidates.push({ url, reason: "product-content-unverified" });
-      return;
-    }
-    const evidence = surfaceEvidence(kind, r.body);
-    if (evidence) found.push({ url, kind, status: r.status, bytes: r.bytes, evidence: extra?.(r.body.slice(0, 4096)) ?? evidence });
-    else if (kind.endsWith("console") || kind === "admin-generic" || kind === "console-generic") {
-      // A reachable panel without recognized product content is a LEAD, not a
-      // finding (login walls look exactly like this) — preserved with its
-      // reason instead of silently dropped.
-      candidates.push({ url, reason: "product-content-unverified" });
-    }
-  };
-
+  const targets: { url: string; tag: string; headers?: Record<string, string>; evidence?: (body: string) => string | undefined }[] = [];
   for (const s of SURFACES) {
-    classify(`${base}${s.path}`, s.kind, await request(`${base}${s.path}`, { ...opts, method: "GET" }), s.evidence);
     // Subpaths are probed INDEPENDENTLY of the parent: a locked-down /actuator
     // with an exposed /actuator/env is precisely the misconfiguration class
     // this probe exists to find.
-    for (const sub of s.subs ?? []) {
-      classify(`${base}${sub.path}`, sub.kind, await request(`${base}${sub.path}`, { ...opts, method: "GET" }), sub.evidence);
-    }
+    for (const e of [s, ...(s.subs ?? [])]) targets.push({ url: `${base}${e.path}`, tag: e.kind, headers: input.headers, evidence: e.evidence });
   }
+
+  /** One probe, one judgment. Reachability (soft-404, login redirect/page, WAF,
+   *  denial, shell) is core/verdict's; only product-content recognition is ours. */
+  const { probed, hits } = await discover(targets, {
+    proxy: opts.proxy, timeoutMs: opts.timeoutMs, identity: opts.identity, baseline: soft,
+    onMiss: (m) => {
+      // A reachable panel that turns out to be a login wall is still a LEAD
+      // (the panel exists); a shell/soft-404/WAF/redirect is not.
+      if (m.verdict.reason === "login-page" || m.verdict.reason === "ambiguous") candidates.push({ url: m.url, reason: "product-content-unverified" });
+    },
+    confirm: (h) => {
+      const t = targets.find((x) => x.url === h.url)!;
+      const evidence = surfaceEvidence(h.tag!, h.response.body);
+      if (evidence) { (h as { data?: unknown }).data = t.evidence?.(h.response.body.slice(0, 4096)) ?? evidence; return true; }
+      // A reachable panel without recognized product content is a LEAD, not a
+      // finding (login walls look exactly like this) — preserved with its
+      // reason instead of silently dropped.
+      if (h.tag!.endsWith("console") || h.tag === "admin-generic" || h.tag === "console-generic") candidates.push({ url: h.url, reason: "product-content-unverified" });
+      return false;
+    },
+  });
+  for (const h of hits) found.push({ url: h.url, kind: h.tag!, status: h.response.status, bytes: h.response.bytes, evidence: h.data as string });
 
   const artifact = await writeJson(input.outputRoot, "admin_surface.json", { probed, found, candidates });
   return { probed, found, candidates, artifacts: [artifact] };

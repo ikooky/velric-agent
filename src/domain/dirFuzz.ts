@@ -1,7 +1,7 @@
 import { type FetchResult, request } from "../core/http.js";
 import { discoveryOrigin, discoveryUrl } from "./pathProbe.js";
 import { softBaseline } from "../core/baseline.js";
-import { judge, type Baseline } from "../core/verdict.js";
+import { discover } from "../strategies/discovery.js";
 import { readFile } from "node:fs/promises";
 import { ensureDir, writeJson } from "../core/artifacts.js";
 
@@ -119,36 +119,46 @@ export const dirFuzz = async (input: DirFuzzInput): Promise<DirFuzzResult> => {
   const softStatus = soft?.status ?? null;
   const softSizes = soft ? [soft.bytes] : [];
   const filterSizes = new Set<number>(input.filterSize ?? []);
-  const baseline: Baseline = { soft };
 
   const maxDepth = input.recursion ? (input.recursionDepth ?? 1) : 0;
   const hits: FuzzHit[] = [];
   let probed = 0;
 
   const scanOne = async (tpl: string, depth: number): Promise<void> => {
-    const queue: string[] = [...candidates];
+    const targets = [...candidates].map((w) => ({ url: discoveryUrl(origin, tpl.replace(/FUZZ/g, encodeURIComponent(w))), tag: w })).filter((t): t is { url: string; tag: string } => t.url !== null);
     const foundDirs: string[] = [];
-    for (const w of queue) {
-      const url = discoveryUrl(origin, tpl.replace(/FUZZ/g, encodeURIComponent(w)));
-      if (!url) continue;
-      const r = await request(url, opts);
-      probed++;
-      if (input.delayMs && input.delayMs > 0) await new Promise((res) => setTimeout(res, input.delayMs));
-      if (r.status === 0 || r.complete === false || r.truncated || r.error) continue;
-      // judge first: a login redirect / login page / WAF page / SPA shell / denied
-      // 403 is never a hit regardless of the status match-list. Calibrated soft-404
-      // is the same rule. Only a judged hit is subject to the caller's status filter.
-      const j = judge(baseline, { ...r, url }, { requestedPath: new URL(url).pathname });
-      if (j.kind === "miss") continue;
-      if (!shouldMatch(r.status, input.matchStatus ?? [])) continue;
-      if (filterSizes.has(r.bytes)) continue; // explicit --filter-size
-      hits.push({
-        url, status: r.status, size: r.bytes, words: words_of(r.body), lines: lines_of(r.body),
-        contentType: r.contentType, depth,
-      });
-      if (maxDepth > 0 && depth < maxDepth && (r.status === 200 || r.status === 301 || r.status === 302 || r.status === 401 || r.status === 403) && w !== "" && !w.includes(".")) {
-        foundDirs.push(w);
-      }
+    // judge first: a login redirect / login page / WAF page / SPA shell / denied
+    // 403 is never a hit regardless of the status match-list. Calibrated soft-404
+    // is the same rule. Only a judged hit is subject to the caller's status / size filters.
+    const { probed: n, hits: kept } = await discover(targets, {
+      proxy: opts.proxy, timeoutMs: opts.timeoutMs, identity: opts.identity, baseline: soft,
+      concurrency: input.delayMs && input.delayMs > 0 ? 1 : undefined, delayMs: input.delayMs,
+      // judge reads every 3xx as a miss (right for differential probes). For content discovery a
+      // 301/302 whose Location is the same path with a trailing slash IS the directory signal —
+      // record it as a directory lead, not as a hit (hits stay "content served here").
+      onMiss: (m) => {
+        if (m.verdict.reason !== "redirect" || maxDepth === 0 || depth >= maxDepth) return;
+        const loc = m.response.headers?.location;
+        if (!loc) return;
+        try {
+          const to = new URL(loc, m.url);
+          if (to.origin === origin && to.pathname === `${new URL(m.url).pathname}/` && !m.tag!.includes(".")) foundDirs.push(m.tag!);
+        } catch { /* relative Location that does not resolve: not a directory signal */ }
+      },
+      confirm: (h) => {
+        if (!shouldMatch(h.response.status, input.matchStatus ?? [])) return false;
+        if (filterSizes.has(h.response.bytes)) return false; // explicit --filter-size
+        const r = h.response;
+        (h as { data?: unknown }).data = { size: r.bytes, words: words_of(r.body), lines: lines_of(r.body), contentType: r.contentType };
+        return true;
+      },
+    });
+    probed += n;
+    for (const h of kept) {
+      const d = h.data as { size: number; words: number; lines: number; contentType: string };
+      hits.push({ url: h.url, status: h.response.status, ...d, depth });
+      const w = h.tag!;
+      if (maxDepth > 0 && depth < maxDepth && [200, 301, 302, 401, 403].includes(h.response.status) && w !== "" && !w.includes(".")) foundDirs.push(w);
     }
     // recursion: discovered dirs become new FUZZ templates
     if (maxDepth > 0 && depth < maxDepth) {

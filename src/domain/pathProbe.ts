@@ -1,7 +1,7 @@
-import { type FetchResult, request } from "../core/http.js";
+import { type FetchResult } from "../core/http.js";
 import { writeArtifact } from "../core/artifacts.js";
 import { softBaseline } from "../core/baseline.js";
-import { judge, type Baseline } from "../core/verdict.js";
+import { discover } from "../strategies/discovery.js";
 
 /** Sensitive-path probing with soft-404 calibration: a random-path baseline is
  *  taken first (core/baseline softBaseline — random probes must agree by status
@@ -84,31 +84,15 @@ export const discoveryBaseline = (origin: string, o: { readonly proxy?: string; 
 
 export const probePaths = async (input: PathProbeInput): Promise<PathProbeResult> => {
   const base = discoveryOrigin(input.baseUrl);
-  const opts = { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, identity: { kind: "cookie", value: input.cookie } as const };
+  const identity = { kind: "cookie", value: input.cookie } as const;
   const soft = await discoveryBaseline(base, input);
-  const baseline: Baseline = { soft };
   const paths = input.paths ?? SENSITIVE_PATHS;
-  const found: PathProbeResult["found"] = [];
-  let probed = 0, cursor = 0;
-  const worker = async (): Promise<void> => {
-    while (cursor < paths.length) {
-      const p = paths[cursor++];
-      const url = p === undefined ? null : discoveryUrl(base, p);
-      if (!url) continue;
-      const r = await request(url, opts);
-      probed++;
-      if (r.status === 404 || r.status === 410) continue;
-      const u = new URL(url);
-      // One judgment per probe: soft-404 (any status class — catch-all 3xx-to-login
-      // and catch-all error pages match the baseline shape too), login redirect,
-      // login page, WAF, denial, shell. A hard 404 is already handled above.
-      const j = judge(baseline, { ...r, url }, { requestedPath: u.pathname });
-      if (j.kind === "miss") continue;
-      found.push({ path: `${u.pathname}${u.search}`, status: r.status, bytes: r.bytes, contentType: r.contentType, signature: discoverySignature(r) });
-    }
-  };
-  const concurrency = Number.isFinite(input.concurrency) ? Math.max(1, Math.min(32, Math.floor(input.concurrency!))) : 8;
-  await Promise.all(Array.from({ length: Math.min(concurrency, paths.length) }, worker));
+  const targets = paths.map((p) => ({ url: discoveryUrl(base, p), tag: p })).filter((t): t is { url: string; tag: string } => t.url !== null);
+  const { probed, hits } = await discover(targets, { proxy: input.proxy, timeoutMs: input.timeoutMs ?? 10000, identity, baseline: soft, concurrency: input.concurrency });
+  const found: PathProbeResult["found"] = hits.map((h) => {
+    const u = new URL(h.url); const r = h.response;
+    return { path: `${u.pathname}${u.search}`, status: r.status, bytes: r.bytes, contentType: r.contentType, signature: discoverySignature(r) };
+  });
   found.sort((a, b) => a.path.localeCompare(b.path));
   const groups = new Map<string, string[]>();
   for (const f of found) { const members = groups.get(f.signature!) ?? []; members.push(f.path); groups.set(f.signature!, members); }

@@ -1,7 +1,7 @@
-import { request } from "../core/http.js";
+
 import { ensureDir, writeJson } from "../core/artifacts.js";
 import { softBaseline } from "../core/baseline.js";
-import { judge, type Baseline } from "../core/verdict.js";
+import { discover } from "../strategies/discovery.js";
 
 /** Backup-file discovery (Wapiti mod_backup-style): probes common backup
  *  suffixes and sibling-dump names for a KNOWN live path — index.php ->
@@ -61,7 +61,6 @@ export const findBackups = async (input: BackupFindInput): Promise<BackupFindRes
   // prove the origin serves real, distinct content, and treating the first body
   // as the catch-all shape would delete genuine files that happen to share it.
   const soft = await softBaseline(origin, { probes: 2, proxy: opts.proxy, timeoutMs: opts.timeoutMs });
-  const baseline: Baseline = { soft };
 
   // candidate set: targets x suffixes + root dumps
   const targets = input.targets ?? DEFAULT_TARGETS;
@@ -93,18 +92,14 @@ export const findBackups = async (input: BackupFindInput): Promise<BackupFindRes
   const budget = Number.isFinite(input.maxCandidates) ? Math.max(0, Math.min(3000, Math.floor(input.maxCandidates!))) : 300;
   const list = [...candidates].slice(0, budget);
 
-  const found: BackupFindResult["found"] = [];
-  let probed = 0;
-  for (const url of list) {
-    const r = await request(url, opts);
-    probed++;
-    // A backup is a readable 200 that is not the soft-404 page, a login wall,
-    // a denial, a WAF page or an SPA shell — core/verdict decides all of that.
-    if (r.status !== 200 || r.bytes === 0) continue;
-    const j = judge(baseline, { ...r, url }, { requestedPath: new URL(url).pathname });
-    if (j.kind === "miss") continue;
-    found.push({ url, status: r.status, bytes: r.bytes, contentType: r.contentType });
-  }
+  // A backup is a non-empty 200 that is not the soft-404 page, a login wall, a denial,
+  // a WAF page or an SPA shell — reachability is core/verdict's, the 200/non-empty
+  // product-content rule is ours.
+  const { probed, hits } = await discover(list.map((url) => ({ url })), {
+    proxy: opts.proxy, timeoutMs: opts.timeoutMs, baseline: soft,
+    confirm: (h) => h.response.status === 200 && h.response.bytes > 0,
+  });
+  const found: BackupFindResult["found"] = hits.map((h) => ({ url: h.url, status: h.response.status, bytes: h.response.bytes, contentType: h.response.contentType }));
 
   const art = await writeJson(input.outputRoot, "backup_candidates.json", { probed, found });
   return { probed, found, artifacts: [art] };
